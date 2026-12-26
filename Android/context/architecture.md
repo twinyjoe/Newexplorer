@@ -1,0 +1,56 @@
+# Architecture context
+
+## Stack
+
+| Layer | Technology | Role |
+| --- | --- | --- |
+| Language | Kotlin 2.2, Java 8 bytecode | All code. Android 8 runs it without translation. |
+| Screens | Android's own Views, no AndroidX, no Compose | Panes, menus, viewers |
+| 3D | OpenGL ES 2.0 | Models and toolpaths |
+| File engine | Plain Kotlin module `core` | Places, safe transfers, archives, formats. No Android class in it. |
+| Network | OkHttp (WebDAV, Companion), smbj (SMB), sshj (SFTP) | Servers |
+| Archives | Commons Compress, XZ, zip4j, junrar, our own ISO 9660 reader | Archives as folders |
+| QR code | Android's Camera2 and ZXing | Pairing |
+| Tests | JUnit, Robolectric, MockWebServer, Apache SSHD, Samba, Companion | See Testing in [code-standards.md](code-standards.md) |
+| Build | Gradle, twice: `Android/` with Google's plugin, `Android/nosdk` with Ubuntu's Android tools | The second exists for computers that can't reach Google's downloads |
+
+## System boundaries
+
+- `core/`: everything that touches a file or a server. It knows nothing of Android.
+- `core/…/Model.kt`: `Backend`, the one interface every place implements.
+- `core/…/Transfer.kt`: the only code that copies, moves or replaces.
+- `app/…/Pane.kt`: what a pane shows. `PaneView.kt` only draws it.
+- `app/…/Actions.kt`: what buttons and menus do. `Connections.kt`: PCs and servers.
+- `app/…/Work.kt`: one long operation at a time, its questions, and the service that keeps Android from ending it.
+- `app/…/ViewerActivity.kt`: one file on the screen. `PanZoomView.kt` and `ModelView.kt` draw.
+- `nosdk/`: the build without Google's tools. It holds no code of the app.
+
+## Storage model
+
+- `files/operations.journal`: each step of a running transfer, so the next start can finish or undo it.
+- `files/Documents`: the place **App files**.
+- Preferences `settings`: look, hidden files, tabs, this phone's ID.
+- Preferences `servers`: saved PCs and servers, encrypted with a key in the Android Keystore.
+- `cache/opened`: files from servers and archives that were opened. Emptied at every start.
+- Hidden `.NX-put-…` and `.NX-old-…` next to a target: a copy that isn't proved yet, and the old version until it is.
+
+## Auth and access model
+
+- The phone's files need Android's "all files" access. Without it the app has only its own folder.
+- Companion: the code gives the address and the certificate's fingerprint. The PC approves the phone after both show the same six digits. The phone then has a grant of its own, and the code's password is forgotten.
+- WebDAV and Companion trust exactly one certificate if Android doesn't trust it: the one the person accepted.
+- SFTP asks about the host key before it sends a password. A changed key is shown as a warning.
+- Other apps get a single file through `FilesProvider`, only for reading, and only when the person shares or opens it.
+
+## Invariants
+
+1. A target gets its name only after its bytes were compared with the source.
+2. The source of a move is deleted last, and only after that comparison.
+3. The old version of a replaced file stays aside until the new one has its name.
+4. A replacement carries the revision the person was asked about. If the file changed since, it is kept.
+5. No password or grant is sent before the server's certificate or host key was checked.
+6. Passwords, grants and keys are stored only through `Servers`, and never reach a message, a log or a backup.
+7. A cancelled or interrupted operation leaves nothing half-done under a file's own name.
+8. Links are never followed by a deletion or a recursive copy.
+9. No file or network access runs on the main thread.
+10. `core` has no Android class.

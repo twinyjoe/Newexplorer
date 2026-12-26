@@ -5,6 +5,10 @@ import android.graphics.Canvas
 import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Shader
+import okhttp3.mockwebserver.Dispatcher
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.MockWebServer
+import okhttp3.mockwebserver.RecordedRequest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -298,6 +302,75 @@ class ScreensTest {
         screen.waitFor("Not saved")
         screen.picture("26-not-saved")
         assertEquals("changed by another app, longer than before", File(folder, "settings.json").readText())
+    }
+
+    @Test fun showsAModelAndAToolpath() {
+        File(folder, "part.stl").writeText(
+            "solid part\nfacet normal 0 0 1\nouter loop\nvertex 0 0 0\nvertex 30 0 0\nvertex 0 20 5\nendloop\nendfacet\nendsolid part\n",
+        )
+        File(folder, "part.gcode").writeText("G90\nM82\nG1 Z0.2 F600\nG1 X10 Y0 E1\nG1 X10 Y10 E2\nG0 X0 Y0\nG1 Z0.4\nG1 X10 Y0 E3\nG1 X10 Y10 E4\n")
+        val model = view("part.stl")
+        model.until("the model") { model.has(ModelView::class.java) }
+        assertTrue(model.shows("triangles"))
+        model.tap("Views")
+        model.tap("Top")
+        model.control.pause().stop().destroy()
+        val path = view("part.gcode")
+        path.until("the toolpath") { path.has(ModelView::class.java) }
+        path.waitFor("Layer 2 of 2")
+        path.picture("27-toolpath-controls")
+        path.tap("Travel moves")
+        path.tap("Code")
+        path.waitFor("G90")
+        path.tap("Preview")
+        path.until("the toolpath") { path.has(ModelView::class.java) }
+    }
+
+    @Test fun saysWhatIsWrongWithAFile() {
+        File(folder, "broken.stl").writeText("not a model")
+        File(folder, "data.bin").writeBytes(ByteArray(500) { (it * 37).toByte() })
+        val broken = view("broken.stl")
+        broken.waitFor("Open with another app")
+        broken.until("a reason") { broken.texts().any { it.endsWith(".") } }
+        val other = view("data.bin")
+        other.waitFor("no viewer for this kind of file")
+        other.picture("28-no-viewer")
+    }
+
+    @Test fun addsAWebDavServerAndCopiesFromIt() {
+        MockWebServer().use { server ->
+            fun entry(path: String, more: String) = "<d:response><d:href>$path</d:href><d:propstat><d:prop>$more</d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>"
+            val folderXml = entry("/dav/", "<d:resourcetype><d:collection/></d:resourcetype>")
+            val fileXml = entry("/dav/report.txt", "<d:resourcetype/><d:getcontentlength>5</d:getcontentlength><d:getetag>\"1\"</d:getetag>")
+            server.dispatcher = object : Dispatcher() {
+                override fun dispatch(request: RecordedRequest): MockResponse {
+                    val name = request.path!!.trimEnd('/')
+                    return when {
+                        request.method == "GET" -> MockResponse().setBody("hello").setHeader("ETag", "\"1\"")
+                        request.method != "PROPFIND" -> MockResponse().setResponseCode(405)
+                        name == "/dav" || name == "/dav/report.txt" -> MockResponse().setResponseCode(207).setHeader("Content-Type", "application/xml")
+                            .setBody("<?xml version=\"1.0\"?><d:multistatus xmlns:d=\"DAV:\">${if (name == "/dav") folderXml else ""}$fileXml</d:multistatus>")
+                        else -> MockResponse().setResponseCode(404)
+                    }
+                }
+            }
+            server.start()
+            val screen = main()
+            screen.tap("Connections")
+            screen.tap("WebDAV server")
+            screen.type("Address, such as https://nas:5006/home", "http://127.0.0.1:${server.port}/dav")
+            screen.tap("Connect")
+            screen.waitFor("report.txt")
+            screen.picture("29-webdav")
+            assertEquals(1, app.servers.all.size)
+            screen.tap("App files")
+            screen.until("the folder") { app.panes[1].rows.isNotEmpty() }
+            screen.tap("report.txt", long = true)
+            screen.tap("Copy")
+            screen.tap("Paste 1 item here", 1)
+            screen.until("the copy") { app.work.running == null && File(folder, "report.txt").exists() }
+            assertEquals("hello", File(folder, "report.txt").readText())
+        }
     }
 
     private companion object {

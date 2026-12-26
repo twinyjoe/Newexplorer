@@ -43,6 +43,7 @@ dependencies {
     implementation(libs.zxing)
     testImplementation(files(framework))
     testImplementation(libs.junit)
+    testImplementation(libs.mockwebserver)
     testImplementation(libs.robolectric) {
         exclude(group = "androidx.test")
         exclude(group = "androidx.test.espresso")
