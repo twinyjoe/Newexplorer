@@ -24,6 +24,8 @@
 - `app/…/Work.kt`: one long operation at a time, its questions, and the service that keeps Android from ending it.
 - `app/…/ViewerActivity.kt`: one file on the screen. `PanZoomView.kt` and `ModelView.kt` draw.
 - `nosdk/`: the build without Google's tools. It holds no code of the app.
+- `nosdk/desugar/`: turns every lambda of the app and its libraries into a plain class, puts our own exceptions in the place of `java.rmi`, and checks the finished APK.
+- `nosdk/api/`: the list of what Android has, and the reasons for each exception.
 
 ## Storage model
 
@@ -54,3 +56,4 @@
 8. Links are never followed by a deletion or a recursive copy.
 9. No file or network access runs on the main thread.
 10. `core` has no Android class.
+11. The APK names nothing that Android 8 lacks, unless the code asks for it only where it exists.

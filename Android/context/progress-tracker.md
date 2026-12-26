@@ -4,7 +4,7 @@ Last change: 26 December 2026.
 
 ## Current phase
 
-A first version that builds. No phone has run it.
+A first version that builds. Version 0.1.81 opened on a phone and crashed when it sorted a folder. Version 0.1.82 fixes that. No phone has run it yet.
 
 ## Current goal
 
@@ -21,13 +21,18 @@ Unit 07: run it on a real phone and fix what turns up.
 | --- | --- |
 | `gradle :core:test`, 78 tests | Passed. Real Samba, an SFTP server, a program built from `Companion/`, damaged and locked archives, copies cut off at three points |
 | `gradle :apk:test`, 25 tests | Passed. The real screens on Android 14's framework, on a computer |
+| `gradle :apk:engineTest`, the same 78 | Passed, with the rewritten classes of the APK and without the parts of Java that Android lacks |
+| `gradle :desugar:test`, 4 tests | Passed. Each kind of lambda gives the same answer before and after |
+| All 1,447 rewritten lambdas and their classes | Loaded and verified by Java |
 | `gradle :apk:apk` | Built and signed with a debug key. 8 MB |
+| The finished APK | No `invoke-custom` left. All 6,160 classes, methods and fields it needs of Android are in Android 8 or behind a check. Android 14's own reader accepts the file. The check refuses 0.1.81 |
+| Patterns for Markdown and DXF | Accepted by ICU, the engine that Android uses |
 | Calls newer than Android 8 | Compared with the list of Android's public classes. All are behind a check |
 | 3D shaders | Compiled by the reference compiler. Never drawn |
 
 ### What was not run
 
-- The app on a phone or an emulator.
+- Version 0.1.82 on a phone or an emulator. Android's runtime can't be had here: Ubuntu has its library but not its Java classes.
 - The Android Studio build in `app/build.gradle.kts`. Google's downloads can't be reached from the computer that wrote this.
 - The camera, 3D drawing, video, sound, PDF, thumbnails of videos, the notification, and Android's page for file access.
 - RAR with a real archive. Only a damaged one was tried.
@@ -68,4 +73,5 @@ Unit 07. To check by hand, best on Android 8 and on 14 or later:
 
 ## Session notes
 
+- 26 December 2026, version 0.1.82: 0.1.81 crashed on a phone with `NoSuchMethodError: LambdaMetafactory.metafactory`. dx leaves lambdas as `invokedynamic`, and Android can't run that. There were 1,484 such calls, 70 of them in `core`. The build now rewrites all of them. Looking for more of the kind found two: `ByteBuffer.position` in the 3D viewer, missing on older phones, and `java.rmi` behind **Show shared folders**.
 - 26 December 2026: units 01 to 06. A program that reads real files found two faults of the first draft before any phone did: Companion's revision holds the path, so a replacement needs its own request, and a wrong 7z password can look like damage.

@@ -2,7 +2,7 @@
 
 A file manager with two panes for Android 8 and later. It copies and moves files between the phone, NewExplorer Companion on a Windows PC, and SMB, SFTP and WebDAV servers. It opens archives, 3D models, toolpaths, drawings, Markdown and code.
 
-This is a first version. It builds, and its automatic tests pass. **Nobody has run it on a phone yet.** What is tested and what is missing is in [context/progress-tracker.md](context/progress-tracker.md).
+This is an early version. It builds, and its automatic tests pass. Version 0.1.81 opened on a phone and crashed when it sorted a folder. Version 0.1.82 fixes that, and **has not run on a phone yet.** What is tested and what is missing is in [context/progress-tracker.md](context/progress-tracker.md).
 
 ## Build with Android Studio
 
@@ -19,12 +19,12 @@ This build has not been run yet, because the computer that wrote the app can't r
 On Ubuntu 24.04 with JDK 21 and Gradle 8.14. This is the build that was used and tested:
 
 ```
-sudo apt install aapt dalvik-exchange zipalign apksigner zip
+sudo apt install aapt dalvik-exchange zipalign apksigner dexdump zip
 cd nosdk
-gradle :core:test :apk:test :apk:apk
+gradle :desugar:test :core:test :apk:engineTest :apk:test :apk:apk
 ```
 
-The app is `nosdk/build/apk/apk/NewExplorer-Android-<version>-debug.apk`. The tests also draw the screens as pictures into `nosdk/build/apk/screens`.
+The app is `nosdk/build/apk/apk/NewExplorer-Android-<version>-debug.apk`. The last step reads the finished APK, and stops if it needs something that Android 8 doesn't have. See [nosdk/api/README.md](nosdk/api/README.md). The tests also draw the screens as pictures into `nosdk/build/apk/screens`.
 
 The SMB tests need `samba`, the disc image test needs `genisoimage`, and the pairing tests need Companion's own program: build `Companion/` and give its path in `NX_COMPANION`. Without these, those tests are skipped.
 

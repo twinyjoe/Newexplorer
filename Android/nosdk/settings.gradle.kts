@@ -10,6 +10,6 @@ dependencyResolutionManagement {
     versionCatalogs { create("libs") { from(files("../gradle/libs.versions.toml")) } }
 }
 rootProject.name = "newexplorer-nosdk"
-include(":core", ":apk")
+include(":core", ":apk", ":desugar")
 project(":core").projectDir = file("../core")
 project(":apk").projectDir = file("apk")

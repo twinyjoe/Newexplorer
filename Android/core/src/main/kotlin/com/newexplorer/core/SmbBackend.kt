@@ -10,9 +10,11 @@ import com.hierynomus.mssmb2.SMB2CreateOptions
 import com.hierynomus.mssmb2.SMB2ShareAccess
 import com.hierynomus.mssmb2.SMBApiException
 import com.hierynomus.protocol.commons.EnumWithValue
+import com.hierynomus.security.bc.BCSecurityProvider
 import com.hierynomus.smbj.SMBClient
 import com.hierynomus.smbj.SmbConfig
 import com.hierynomus.smbj.auth.AuthenticationContext
+import com.hierynomus.smbj.auth.NtlmAuthenticator
 import com.hierynomus.smbj.common.SMBRuntimeException
 import com.hierynomus.smbj.connection.Connection
 import com.hierynomus.smbj.session.Session
@@ -210,7 +212,9 @@ class SmbBackend(private val login: SmbLogin, private val share: String, name: S
         companion object {
             fun open(login: SmbLogin): Link {
                 val config = SmbConfig.builder().withTimeout(30, TimeUnit.SECONDS).withSoTimeout(35, TimeUnit.SECONDS)
-                    .withSocketFactory(QuickSockets).build()
+                    .withSocketFactory(QuickSockets)
+                    // What smbj picks on Android by itself. Said here, the tests on a computer sign in the same way.
+                    .withAuthenticators(NtlmAuthenticator.Factory()).withSecurityProvider(BCSecurityProvider()).build()
                 val client = SMBClient(config)
                 return try {
                     words(login.host, login.host) {

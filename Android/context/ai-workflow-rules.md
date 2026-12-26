@@ -22,6 +22,11 @@ Build one unit after the other from [specs/00-build-plan.md](specs/00-build-plan
 - Look in the iPhone app, then in Companion, then in `HANDOVER.md`.
 - If the answer isn't there, write it under Open questions in [progress-tracker.md](progress-tracker.md) and ask.
 
+## What the tests can't show
+
+- The tests run on a computer's Java, never on Android's. Do not call something working on a phone before a phone has run it.
+- Raise `app/version.properties` with every APK that is handed out, and sign it with the same key, so it installs over the last one.
+
 ## Protected files
 
 - `App/`, `Companion/`, `RustSMB/`, `Shared/`, `Windows/`, `Scripts/` and all workflows.
@@ -44,5 +49,5 @@ Build one unit after the other from [specs/00-build-plan.md](specs/00-build-plan
 1. The unit works from its button to the disk.
 2. No invariant of [architecture.md](architecture.md) is broken.
 3. Its tests are written, and all tests pass.
-4. `cd nosdk && gradle :core:test :apk:test :apk:apk` passes, or `./gradlew :core:test :app:testDebugUnitTest :app:assembleDebug` where the SDK is installed.
+4. `cd nosdk && gradle :desugar:test :core:test :apk:engineTest :apk:test :apk:apk` passes, or `./gradlew :core:test :app:testDebugUnitTest :app:assembleDebug` where the SDK is installed.
 5. The progress tracker is up to date.

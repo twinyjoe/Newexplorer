@@ -45,6 +45,8 @@
 - Test every refusal too: wrong password, changed file, full disk, broken archive, cancelled copy.
 - A bug fix comes with a test that fails without it.
 - Look at the pictures in `nosdk/build/apk/screens` after a change to a screen: light, dark, turned, small with large text.
+- `:apk:engineTest` runs the engine's tests on the rewritten classes that go into the APK, with a Java that lacks RMI, LDAP and Kerberos, as Android does.
+- `:apk:apk` ends with a check of the finished APK. A new line in `nosdk/api/exceptions.txt` needs a look at the code that makes the call.
 - A test that needs a program which isn't installed is skipped, never passed.
 
 ## File organization

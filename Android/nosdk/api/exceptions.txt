@@ -1,0 +1,27 @@
+# What the APK names though Android 8 may not have it, and why that can't crash the app.
+# API level (99: never), pattern, reason, with tabs between. Look at the code that uses it before you add a line.
+24	java/util/function/.*	Java 8's own interfaces, on every phone since Android 7. The typings leave the package out.
+26	java/lang/invoke/MethodHandle\.invokeExact.*	On every phone since Android 8. The typings show it with other arguments.
+26	sun/misc/Unsafe.*	Android has it, though not as a public class. Guava falls back to plain Java without it.
+29	android/app/Service\.startForeground\(ILandroid/app/Notification;I\)V	WorkService asks for the version first.
+31	android/app/UiModeManager\.setApplicationNightMode\(I\)V	Settings asks for the version first.
+28	android/graphics/(ImageDecoder|drawable/AnimatedImageDrawable).*	ViewerActivity asks for the version first.
+30	android/os/(Environment\.isExternalStorageManager|storage/StorageVolume\.getDirectory).*	Places asks for the version first.
+29	android/net/ssl/SSLSockets.*	OkHttp asks for the version first.
+29	javax/net/ssl/(SSLParameters\.setApplicationProtocols|SSLSocket\.getApplicationProtocol).*	OkHttp uses them only from Android 10 on.
+99	org/(conscrypt|openjsse|bouncycastle/jsse)/.*	Other TLS libraries. OkHttp uses one only if an app brings it.
+99	com/github/luben/zstd/.*|org/brotli/.*	Commons Compress reads these formats only with a library that isn't here. ArchiveBackend never asks for them.
+99	org/objectweb/asm/.*	Commons Compress needs it only for pack200 files. ArchiveBackend never opens one.
+99	javax/naming/.*	Bouncy Castle needs it only for certificates in an LDAP directory. Nothing here asks for one.
+99	org/ietf/jgss/.*|javax/security/auth/login/.*	Sign-in with Kerberos in smbj and sshj. The app offers only a password or a key.
+99	javax/el/.*	mbassador, inside smbj, needs it only for filters written as text. smbj writes none.
+34	java/lang/ClassValue.*	Guava asks for it by name first, and has another way without it.
+99	java/lang/reflect/(Method|Constructor|AnnotatedType).*	Guava's Invokable, which only its own reflection helpers use. dcerpc doesn't.
+99	java/lang/invoke/MethodHandleProxies.*	Commons Lang's MethodInvokers. Nothing here uses that class.
+28	java/lang/reflect/Type\.getTypeName.*	Commons Lang's TypeUtils. Nothing here uses that class.
+31	java/math/BigInteger\.longValueExact\(\)J	Commons Compress reads a ZIP's user number with it, and Commons IO counts with it. ZIP files go through zip4j here.
+99	javax/lang/model/element/Modifier|org/codehaus/mojo/animal_sniffer/IgnoreJRERequirement	Notes for a compiler. A phone never loads them.
+1	dalvik/annotation/.*	Notes that dx writes. Every phone reads them.
+1	.*\.ordinal\(\)I	Every enum has it. The typings leave it out.
+1	.*\|java/util/function/Supplier\.get\(\).*	See java/util/function above.
+1	java/util/concurrent/ScheduledFuture\.compareTo.*	It comes from Comparable, whose type parameter the typings fill in.

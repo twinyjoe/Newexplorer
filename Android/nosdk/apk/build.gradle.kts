@@ -3,8 +3,9 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 plugins {
     alias(libs.plugins.kotlin.jvm)
 }
+evaluationDependsOn(":core")
 
-// The tools are Ubuntu's own builds: apt install aapt dalvik-exchange zipalign apksigner.
+// The tools are Ubuntu's own builds: apt install aapt dalvik-exchange zipalign apksigner dexdump.
 // The framework is Robolectric's build of Android 14 from Maven Central.
 val app = file("../../app/src")
 val framework: Configuration by configurations.creating { isTransitive = false }
@@ -24,6 +25,8 @@ kotlin {
         freeCompilerArgs.addAll("-Xlambdas=class", "-Xsam-conversions=class")
     }
 }
+// Without this, a call such as ByteBuffer.position is written down in the way of a newer Java, which older phones don't have.
+tasks.compileKotlin { compilerOptions.freeCompilerArgs.add("-Xjdk-release=1.8") }
 sourceSets {
     main {
         java.srcDir(out.dir("generated/r"))
@@ -138,6 +141,17 @@ val classesJar by tasks.registering(Jar::class) {
     destinationDirectory.set(out.dir("dex"))
     duplicatesStrategy = DuplicatesStrategy.EXCLUDE
 }
+val desugarer: Configuration by configurations.creating
+dependencies { desugarer(project(":desugar")) }
+val desugaredJar by tasks.registering(JavaExec::class) {
+    inputs.files(classesJar)
+    val made = out.file("dex/desugared.jar")
+    outputs.file(made)
+    classpath = desugarer
+    mainClass.set("com.newexplorer.desugar.Desugar")
+    args(out.file("dex/classes.jar").get().asFile.path, made.get().asFile.path)
+}
+
 val extraFiles by tasks.registering(Sync::class) {
     dependsOn(program)
     from({ program.files.map { zipTree(it) } })
@@ -151,9 +165,27 @@ val extraFiles by tasks.registering(Sync::class) {
     includeEmptyDirs = false
 }
 
+// The tests run the rewritten classes that go into the APK, not the compiler's own.
+val shipped = files(desugaredJar, extraFiles)
+val written = files(sourceSets.main.map { it.output }, configurations.runtimeClasspath)
+tasks.test { classpath = shipped + (classpath - written) }
+
+val engine = project(":core").extensions.getByType<SourceSetContainer>()["test"]
+val engineTest by tasks.registering(Test::class) {
+    group = "verification"
+    description = "The file engine's tests again, with the rewritten classes and without parts of Java that Android lacks."
+    testClassesDirs = engine.output.classesDirs
+    classpath = shipped + (engine.runtimeClasspath - written - files(project(":core").layout.buildDirectory.dir("classes/kotlin/main")))
+    val original = project(":core").tasks.named<Test>("test").get()
+    environment = original.environment
+    systemProperties(original.systemProperties)
+    // No RMI, LDAP, Kerberos or scripting.
+    jvmArgs("--limit-modules", "java.base,java.logging,java.xml,java.sql,java.management,jdk.crypto.ec,jdk.unsupported,jdk.charsets,jdk.zipfs,java.instrument")
+    testLogging { events("failed", "skipped") }
+}
+
 val dex by tasks.registering(Exec::class) {
-    dependsOn(classesJar)
-    inputs.files(classesJar)
+    inputs.files(desugaredJar)
     val dir = out.dir("dex/out").get().asFile
     outputs.dir(dir)
     environment("JAVA_TOOL_OPTIONS", (System.getenv("JAVA_TOOL_OPTIONS") ?: "") + " -Xmx3g")
@@ -163,7 +195,7 @@ val dex by tasks.registering(Exec::class) {
     }
     commandLine(
         "dalvik-exchange", "--dex", "--multi-dex", "--min-sdk-version=26", "--output=$dir",
-        out.file("dex/classes.jar").get().asFile.path,
+        out.file("dex/desugared.jar").get().asFile.path,
     )
 }
 
@@ -187,5 +219,27 @@ val apk by tasks.registering(Exec::class) {
         zipalign -f 4 "$unsigned" "$aligned"
         apksigner sign --ks "$key" --ks-pass pass:android --min-sdk-version 26 --out "$signed" "$aligned"
         apksigner verify --min-sdk-version 26 "$signed"
+        # Android 14's own reader goes through the whole file.
+        dexdump -c "$signed" > /dev/null
     """.trimIndent())
+    finalizedBy(checkApk)
+}
+
+val signedApk = out.file("apk/NewExplorer-Android-${versions.getValue("versionName")}-debug.apk").get().asFile.path
+val checkApk: TaskProvider<JavaExec> by tasks.registering(JavaExec::class) {
+    group = "verification"
+    description = "Stops if the finished APK needs something that Android 8 doesn't have."
+    dependsOn("apk")
+    classpath = desugarer
+    mainClass.set("com.newexplorer.desugar.DexCheck")
+    args(signedApk, file("../api/android-api.txt").path, "26")
+}
+tasks.register<JavaExec>("apkNeeds") {
+    description = "Writes what the APK needs of Android to build/apk/needs.txt, for api/update.py."
+    // Not after the check, which is what fails when this is needed.
+    mustRunAfter("apk")
+    classpath = desugarer
+    mainClass.set("com.newexplorer.desugar.DexCheck")
+    args(signedApk)
+    doFirst { standardOutput = out.file("needs.txt").get().asFile.outputStream() }
 }
