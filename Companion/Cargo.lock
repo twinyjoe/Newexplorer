@@ -1490,6 +1490,7 @@ version = "2.0.80"
 dependencies = [
  "embed-resource",
  "flate2",
+ "libc",
  "qrcode",
  "rcgen",
  "ring",

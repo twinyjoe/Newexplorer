@@ -1499,7 +1499,7 @@ fn handle_ui_connection(
                         500,
                         "Internal Server Error",
                         "text/plain; charset=utf-8",
-                        format!("Failed to update Windows startup: {e}").as_bytes(),
+                        crate::pc_files::said(&format!("Failed to update Windows startup: {e}")).as_bytes(),
                         &[],
                     );
                 }
@@ -1617,7 +1617,7 @@ fn handle_ui_connection(
                     write_resp(&mut writer, 200, "OK", "application/json; charset=utf-8", body.as_bytes(), &[])
                 }
                 Err(e) => {
-                    let body = serde_json::json!({ "ok": false, "error": e.message() }).to_string();
+                    let body = serde_json::json!({ "ok": false, "error": crate::pc_files::said(e.message()) }).to_string();
                     write_resp(&mut writer, 409, "Conflict", "application/json; charset=utf-8", body.as_bytes(), &[])
                 }
             }
@@ -3450,6 +3450,11 @@ const APP_JS: &[u8] = include_bytes!("../ui/app.js");
 const APP_FONT: &[u8] = include_bytes!("../ui/Inter.woff2");
 const APP_LOGO: &[u8] = include_bytes!("../ui/logo.png");
 
+#[cfg(all(test, target_os = "linux"))]
+pub(crate) fn page_for_tests() -> Vec<u8> {
+    [APP_INDEX, APP_JS].concat()
+}
+
 fn serve_app_asset(writer: &mut TcpStream, path: &str, ui: &UiSession) -> io::Result<()> {
     let (ctype, body): (&str, &[u8]) = match path {
         "/app" | "/app/" | "/app/index.html" => ("text/html; charset=utf-8", APP_INDEX),
@@ -3459,6 +3464,10 @@ fn serve_app_asset(writer: &mut TcpStream, path: &str, ui: &UiSession) -> io::Re
         "/app/logo.png" => ("image/png", APP_LOGO),
         _ => return write_resp(writer, 404, "Not Found", "text/plain; charset=utf-8", b"Not Found", &[]),
     };
+    #[cfg(target_os = "linux")]
+    let translated = (path.ends_with(".js") || ctype.starts_with("text/html")).then(|| crate::linux::page_words(body));
+    #[cfg(target_os = "linux")]
+    let body = translated.as_deref().unwrap_or(body);
     if path == "/app" {
         return write_resp(writer, 301, "Moved Permanently", "text/plain; charset=utf-8", b"", &[("Location", "/app/")]);
     }

@@ -28,7 +28,7 @@
 
 ## Protocols
 
-- WebDAV and Companion requests are only in `WebDavBackend` and `CompanionBackend`. They follow Companion's code in `Companion/src`, which is never changed for Android.
+- WebDAV and Companion requests are only in `WebDavBackend` and `CompanionBackend`. They follow Companion's code in `Companion/src`, which is never changed for Android. Companion itself was made to run on Linux in unit 09, with the same protocol.
 - Every request has a time limit and can be cancelled.
 - An answer of a server is checked before it is used: names, sizes, addresses.
 

@@ -49,6 +49,10 @@ impl AppConfig {
             .ok()
             .filter(|s| !s.trim().is_empty())
             .map(PathBuf::from);
+        #[cfg(target_os = "linux")]
+        if let Some(downloads) = crate::linux::user_folder("DOWNLOAD") {
+            return downloads;
+        }
         if let Some(home) = base {
             let downloads = home.join("Downloads");
             if downloads.is_dir() {
@@ -339,12 +343,15 @@ pub fn set_autostart_enabled(enable: bool) -> io::Result<()> {
     }
 }
 
-#[cfg(not(windows))]
+#[cfg(target_os = "linux")]
+pub use crate::linux::{start_at_sign_in as set_autostart_enabled, starts_at_sign_in as is_autostart_enabled};
+
+#[cfg(not(any(windows, target_os = "linux")))]
 pub fn is_autostart_enabled() -> bool {
     false
 }
 
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "linux")))]
 pub fn set_autostart_enabled(_enable: bool) -> io::Result<()> {
     Ok(())
 }

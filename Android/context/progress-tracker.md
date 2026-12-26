@@ -8,7 +8,7 @@ Version 0.1.82 works on the maintainer's phone. Version 0.1.83 adds opening the 
 
 ## Current goal
 
-Unit 08 on a real phone with Companion on Windows, then the rest of the list of unit 07.
+Unit 08 on a real phone with Companion on a PC with Linux Lite, then the rest of the list of unit 07.
 
 ## Completed
 
@@ -16,12 +16,14 @@ Unit 08 on a real phone with Companion on Windows, then the rest of the list of 
 - Units 01 to 06 of the [build plan](specs/00-build-plan.md).
 - Unit 07 in part: 0.1.82 was tried on a phone on 26 December 2026, and it works. The list below wasn't gone through.
 - Unit 08, [the PC opens the phone](specs/08-pc-opens-the-phone.md), except for the first try on a phone and on Windows.
+- Unit 09, [Companion on Linux](specs/09-companion-on-linux.md), except for the first try on a real PC.
 
 ### What was run
 
 | Check | Result |
 | --- | --- |
 | `gradle :core:test`, 100 tests | Passed. Real Samba, an SFTP server, a program built from `Companion/`, damaged and locked archives, copies cut off at three points |
+| Companion's package for Linux, in Ubuntu 22.04, 24.04 and 26.04 | Passed: installs, starts, shows its window. Trash, drives, opening files, start at sign-in, stop and update were tried on 24.04. |
 | The PC opens the phone, with Companion 2.0.80 of this branch and the published 2.0.71, both built for Linux | Passed. Companion's own window requests listed, searched, previewed, saved to the PC, sent, renamed and deleted. A changed file, a wrong key, a broken connection and turning it off were refused as they should be |
 | `gradle :apk:test`, 30 tests | Passed. The real screens on Android 14's framework, on a computer |
 | `gradle :apk:engineTest`, the same 100 | Passed, with the rewritten classes of the APK and without the parts of Java that Android lacks |
@@ -39,7 +41,7 @@ Unit 08 on a real phone with Companion on Windows, then the rest of the list of 
 - The Android Studio build in `app/build.gradle.kts`. Google's downloads can't be reached from the computer that wrote this.
 - The camera, 3D drawing, video, sound, PDF, thumbnails of videos, the notification, and Android's page for file access.
 - RAR with a real archive. Only a damaged one was tried.
-- Companion on Windows. The tests used it on Linux: 2.0.71 unchanged, 2.0.80 with a small change that makes it keep its keys there.
+- Companion on Windows, and the Linux package on a real PC with Linux Lite.
 - Speed.
 
 ## In progress
@@ -48,7 +50,7 @@ Nothing.
 
 ## Next up
 
-Unit 08 first: turn on **Open this phone on a PC**, open the phone under **iPhone Files** and **Photos** in Companion, save a file, send one, and turn the phone's screen off for some minutes.
+Unit 09 with unit 08: install the Linux package on Linux Lite and pair the phone. Then turn on **Open this phone on a PC**, open the phone under **iPhone Files** and **Photos** in Companion, save a file, send one, and turn the phone's screen off for some minutes.
 
 Then unit 07. To check by hand, best on Android 8 and on 14 or later:
 
@@ -81,6 +83,7 @@ Then unit 07. To check by hand, best on Android 8 and on 14 or later:
 
 ## Session notes
 
+- 26 December 2026, Companion for Linux: the PC that this app is tried with runs Linux Lite, and Companion was only for Windows. The engine built on Linux before, but it lost its keys at each start, deleted for good and saw one drive. Now it has a package of its own, in `Linux/`. All 130 Android tests of `core` and `app` pass with the engine out of that package.
 - 26 December 2026, version 0.1.83: the published Companion, 2.0.71, pairs without asking anyone and gives no grant, and 0.1.82 couldn't add it. Now it can. That Companion also doesn't say which version of a file it replaces or deletes, so the phone refuses both from it. A service that stops before its notification shows makes Android end the app, which a very short copy could do. Fixed for both services.
 - 26 December 2026, version 0.1.82: 0.1.81 crashed on a phone with `NoSuchMethodError: LambdaMetafactory.metafactory`. dx leaves lambdas as `invokedynamic`, and Android can't run that. There were 1,484 such calls, 70 of them in `core`. The build now rewrites all of them. Looking for more of the kind found two: `ByteBuffer.position` in the 3D viewer, missing on older phones, and `java.rmi` behind **Show shared folders**.
 - 26 December 2026: units 01 to 06. A program that reads real files found two faults of the first draft before any phone did: Companion's revision holds the path, so a replacement needs its own request, and a wrong 7z password can look like damage.

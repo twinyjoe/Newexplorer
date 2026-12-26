@@ -26,7 +26,7 @@ gradle :desugar:test :core:test :apk:engineTest :apk:test :apk:apk
 
 The app is `nosdk/build/apk/apk/NewExplorer-Android-<version>-debug.apk`. The last step reads the finished APK, and stops if it needs something that Android 8 doesn't have. See [nosdk/api/README.md](nosdk/api/README.md). The tests also draw the screens as pictures into `nosdk/build/apk/screens`.
 
-The SMB tests need `samba`, the disc image test needs `genisoimage`, and the pairing tests need Companion's own program: build `Companion/` and give its path in `NX_COMPANION`, and the one of the tag `v2.0.71` in `NX_COMPANION_71`. Without these, those tests are skipped.
+The SMB tests need `samba`, the disc image test needs `genisoimage`, and the pairing tests need Companion's own program: build `Companion/`, on Linux too, and give its path in `NX_COMPANION`, and the one of the tag `v2.0.71` in `NX_COMPANION_71`. Without these, those tests are skipped.
 
 ## Install
 

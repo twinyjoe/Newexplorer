@@ -1,0 +1,17 @@
+[Desktop Entry]
+Type=Application
+Name=NewExplorer Companion
+GenericName=File manager
+Comment=Files on this PC and on your phone, side by side
+Exec=newexplorer-companion
+Icon=newexplorer-companion
+Terminal=false
+Categories=Utility;FileTools;FileManager;GTK;
+Keywords=phone;android;iphone;files;transfer;wifi;
+StartupNotify=true
+StartupWMClass=newexplorer-companion-window
+Actions=quit;
+
+[Desktop Action quit]
+Name=Stop the Companion
+Exec=newexplorer-companion --quit

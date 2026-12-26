@@ -396,13 +396,22 @@ pub use win::{open_dashboard, request_exit, run_tray_loop, show_existing_dashboa
 #[cfg(not(windows))]
 pub fn request_exit() {}
 
-#[cfg(not(windows))]
+/// Linux has no tray here. Its window, and `--quit`, are in `linux.rs`.
+#[cfg(target_os = "linux")]
+pub use crate::linux::open_dashboard;
+
+#[cfg(target_os = "linux")]
+pub fn run_tray_loop(_ui_url: String, shutdown: Arc<AtomicBool>) {
+    crate::linux::wait_until_stopped(shutdown);
+}
+
+#[cfg(not(any(windows, target_os = "linux")))]
 pub fn open_dashboard(_url: &str) {}
 
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "linux")))]
 pub fn show_existing_dashboard() {}
 
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "linux")))]
 pub fn run_tray_loop(_ui_url: String, shutdown: Arc<AtomicBool>) {
     use std::sync::atomic::Ordering;
     use std::thread;

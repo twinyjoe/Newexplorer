@@ -38,6 +38,10 @@ wry = "0.47"
 # Build 61: Windows' own text recognition for "Text in pictures" search.
 windows = { version = "0.58", features = ["Data_Pdf", "Foundation", "Graphics_Imaging", "Media_Ocr", "Storage", "Storage_Streams", "Win32_System_WinRT"] }
 
+[target.'cfg(target_os = "linux")'.dependencies]
+# Already in the lock file through ring. For drive sizes, renaming without replacing, and stopping.
+libc = "0.2"
+
 [profile.release]
 opt-level = 3
 lto = true

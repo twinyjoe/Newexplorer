@@ -50,6 +50,8 @@ mod usbmux;
 mod windows_tray;
 #[cfg(windows)]
 mod desktop_window;
+#[cfg(target_os = "linux")]
+mod linux;
 
 use std::env;
 use std::fs;
@@ -113,6 +115,10 @@ fn detect_hostname() -> String {
             }
         }
     }
+    #[cfg(target_os = "linux")]
+    if let Some(name) = linux::hostname() {
+        return name;
+    }
     "Windows-PC".to_string()
 }
 
@@ -160,6 +166,11 @@ fn main() {
             }
             "-v" | "--version" => {
                 println!("newexplorer-companion {COMPANION_VERSION}");
+                return;
+            }
+            #[cfg(target_os = "linux")]
+            "--quit" => {
+                println!("{}", if linux::quit_running() { "NewExplorer Companion has stopped." } else { "NewExplorer Companion isn't running." });
                 return;
             }
             "--background" => {
@@ -286,6 +297,8 @@ fn main() {
     let gui_tray_mode = !explicit_cli && loopback_host.is_none();
 
     let cfg_path = AppConfig::default_config_path();
+    #[cfg(target_os = "linux")]
+    linux::keep_settings_private(&cfg_path);
     let mut app_cfg = if gui_tray_mode {
         AppConfig::load_or_create(&cfg_path)
     } else {
@@ -326,6 +339,9 @@ fn main() {
     if gui_tray_mode && is_existing_instance_running(chosen_ui_port) {
         nxlog::log("another engine already answers on the dashboard port, so this one exits");
         if !background && !no_browser {
+            #[cfg(target_os = "linux")]
+            linux::open_dashboard(&format!("http://127.0.0.1:{chosen_ui_port}"));
+            #[cfg(not(target_os = "linux"))]
             windows_tray::show_existing_dashboard();
         }
         return;

@@ -24,12 +24,20 @@ pub struct Reply {
     pub body: Vec<u8>,
 }
 
+/// A message as this PC's system calls things.
+pub(crate) fn said(message: &str) -> std::borrow::Cow<'_, str> {
+    #[cfg(target_os = "linux")]
+    return crate::linux::words(message);
+    #[cfg(not(target_os = "linux"))]
+    message.into()
+}
+
 impl Reply {
     pub(crate) fn json(v: Value) -> Self {
         Reply { code: 200, content_type: "application/json; charset=utf-8", body: v.to_string().into_bytes() }
     }
     pub(crate) fn err(code: u16, msg: impl Into<String>) -> Self {
-        Reply { code, content_type: "text/plain; charset=utf-8", body: msg.into().into_bytes() }
+        Reply { code, content_type: "text/plain; charset=utf-8", body: said(&msg.into()).into_owned().into_bytes() }
     }
     pub fn reason(&self) -> &'static str {
         match self.code {
@@ -56,6 +64,10 @@ pub fn open_repo_page() -> Reply {
         if !win::open(Path::new(REPO_URL)) {
             return Reply::err(500, "Windows couldn't open your web browser.");
         }
+    }
+    #[cfg(target_os = "linux")]
+    if !crate::linux::open(REPO_URL.as_ref()) {
+        return Reply::err(500, "Windows couldn't open your web browser.");
     }
     Reply::json(json!({ "ok": true, "url": REPO_URL }))
 }
@@ -322,6 +334,8 @@ fn places() -> Vec<Value> {
         for (label, icon) in [("Desktop", "desktop"), ("Documents", "documents"), ("Downloads", "downloads"),
             ("Pictures", "pictures"), ("Music", "music"), ("Videos", "videos")] {
             let p = hp.join(label);
+            #[cfg(target_os = "linux")]
+            let p = crate::linux::user_folder(if label == "Downloads" { "DOWNLOAD".into() } else { label.to_uppercase() }.as_str()).unwrap_or(p);
             if p.is_dir() {
                 out.push(json!({ "name": label, "path": shown(&p), "icon": icon }));
             }
@@ -350,7 +364,12 @@ fn roots_json() -> Value {
             json!({ "name": name, "path": d.root, "kind": d.kind, "total": d.total, "free": d.free })
         })
         .collect();
-    #[cfg(not(windows))]
+    #[cfg(target_os = "linux")]
+    let drives: Vec<Value> = crate::linux::drives()
+        .into_iter()
+        .map(|d| json!({ "name": d.name, "path": shown(&d.path), "kind": d.kind, "total": d.total, "free": d.free }))
+        .collect();
+    #[cfg(not(any(windows, target_os = "linux")))]
     let drives = vec![json!({ "name": "Computer (/)", "path": "/", "kind": "fixed", "total": 0, "free": 0 })];
     json!({ "drives": drives, "places": places() })
 }
@@ -620,10 +639,17 @@ fn rename(path: &Path, name: &str) -> Result<Value, Reply> {
     };
     let target = parent.join(&name);
     let same_item = target.to_string_lossy().to_lowercase() == path.to_string_lossy().to_lowercase();
+    // On Linux "a.txt" and "A.txt" are two files, except on a drive from Windows.
+    #[cfg(target_os = "linux")]
+    let same_item = same_item && (fs::symlink_metadata(&target).is_err() || crate::linux::same_file(path, &target));
     if !same_item && fs::symlink_metadata(&target).is_ok() {
         return Err(Reply::err(409, format!("There's already an item called “{name}” here.")));
     }
-    fs::rename(path, &target).map_err(|e| io_reply(e, "Couldn't rename"))?;
+    #[cfg(target_os = "linux")]
+    let renamed = if same_item && fs::symlink_metadata(&target).is_ok() { fs::rename(path, &target) } else { crate::linux::move_new(path, &target) };
+    #[cfg(not(target_os = "linux"))]
+    let renamed = fs::rename(path, &target);
+    renamed.map_err(|e| io_reply(e, "Couldn't rename"))?;
     let meta = fs::metadata(&target).map_err(|e| io_reply(e, "Couldn't rename"))?;
     Ok(entry_json(&target, &meta))
 }
@@ -641,6 +667,11 @@ fn delete(paths: &[PathBuf], permanent: bool) -> Result<Value, Reply> {
     }
     #[cfg(not(windows))]
     {
+        #[cfg(target_os = "linux")]
+        if !permanent {
+            crate::linux::trash(paths).map_err(|e| Reply::err(500, e))?;
+            return Ok(json!({ "ok": true, "deleted": paths.len() }));
+        }
         let _ = permanent;
         for p in paths {
             let meta = fs::symlink_metadata(p).map_err(|e| io_reply(e, "Couldn't delete"))?;
@@ -664,7 +695,11 @@ fn open_item(path: &Path, reveal: bool) -> Result<Value, Reply> {
             return Err(Reply::err(500, "Windows has no app to open this file."));
         }
     }
-    #[cfg(not(windows))]
+    #[cfg(target_os = "linux")]
+    if !(if reveal { crate::linux::reveal(path) } else { crate::linux::open(path.as_os_str()) }) {
+        return Err(Reply::err(500, "Windows has no app to open this file."));
+    }
+    #[cfg(not(any(windows, target_os = "linux")))]
     {
         let _ = reveal;
     }
@@ -756,7 +791,10 @@ struct Copier<'a> {
 fn same_path(a: &Path, b: &Path) -> bool {
     let ca = fs::canonicalize(a).unwrap_or_else(|_| a.to_path_buf());
     let cb = fs::canonicalize(b).unwrap_or_else(|_| b.to_path_buf());
-    ca.to_string_lossy().to_lowercase() == cb.to_string_lossy().to_lowercase()
+    let alike = ca.to_string_lossy().to_lowercase() == cb.to_string_lossy().to_lowercase();
+    #[cfg(target_os = "linux")]
+    let alike = ca == cb || alike && crate::linux::same_file(&ca, &cb);
+    alike
 }
 
 fn inside(child: &Path, parent: &Path) -> bool {
@@ -781,22 +819,20 @@ pub(crate) fn publish_new(from: &Path, to: &Path) -> io::Result<()> {
     if unsafe { MoveFileExW(a.as_ptr(), b.as_ptr(), 0) } == 0 { Err(io::Error::last_os_error()) } else { Ok(()) }
 }
 
-#[cfg(unix)]
+#[cfg(target_os = "linux")]
+pub(crate) use crate::linux::move_new as publish_new;
+
+#[cfg(all(unix, not(target_os = "linux")))]
 pub(crate) fn publish_new(from: &Path, to: &Path) -> io::Result<()> {
     use std::os::unix::ffi::OsStrExt;
     let a = std::ffi::CString::new(from.as_os_str().as_bytes())?;
     let b = std::ffi::CString::new(to.as_os_str().as_bytes())?;
-    #[cfg(target_os = "linux")]
-    let rc = unsafe {
-        extern "C" { fn renameat2(a: i32, src: *const i8, b: i32, dst: *const i8, flags: u32) -> i32; }
-        renameat2(-100, a.as_ptr().cast(), -100, b.as_ptr().cast(), 1)
-    };
     #[cfg(target_os = "macos")]
     let rc = unsafe {
         extern "C" { fn renamex_np(src: *const i8, dst: *const i8, flags: u32) -> i32; }
         renamex_np(a.as_ptr(), b.as_ptr(), 4)
     };
-    #[cfg(not(any(target_os = "macos", target_os = "linux")))]
+    #[cfg(not(target_os = "macos"))]
     let rc = { let _ = (a,b); fs::hard_link(from, to)?; fs::remove_file(from)?; 0 };
     if rc != 0 { Err(io::Error::last_os_error()) } else { Ok(()) }
 }
@@ -2118,7 +2154,8 @@ mod tests {
     fn the_about_page_opens_only_the_project_page() {
         // Build 60: the address is fixed in the engine; the page sends no address.
         assert_eq!(REPO_URL, "https://github.com/amine-builds/Newexplorer");
-        #[cfg(not(windows))]
+        // Windows and Linux would open the browser here.
+        #[cfg(not(any(windows, target_os = "linux")))]
         {
             let r = open_repo_page();
             assert_eq!(r.code, 200);

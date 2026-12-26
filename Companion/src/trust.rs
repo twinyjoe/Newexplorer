@@ -152,7 +152,8 @@ pub trait Protector: Send + Sync {
     fn unprotect(&self, blob: &[u8]) -> Option<Vec<u8>>;
 }
 
-/// Windows' per-user data protection. Off Windows there is none, so no key is ever saved.
+/// Windows' per-user data protection. On Linux the list itself can be read only by its user (see `write_own`), like the keys
+/// of SSH. Elsewhere there is none, so no key is ever saved.
 pub struct SystemProtector;
 
 impl Protector for SystemProtector {
@@ -161,7 +162,11 @@ impl Protector for SystemProtector {
         {
             dpapi::protect(plain)
         }
-        #[cfg(not(windows))]
+        #[cfg(target_os = "linux")]
+        {
+            Some(plain.to_vec())
+        }
+        #[cfg(not(any(windows, target_os = "linux")))]
         {
             let _ = plain;
             None
@@ -173,11 +178,31 @@ impl Protector for SystemProtector {
         {
             dpapi::unprotect(blob)
         }
-        #[cfg(not(windows))]
+        #[cfg(target_os = "linux")]
+        {
+            Some(blob.to_vec())
+        }
+        #[cfg(not(any(windows, target_os = "linux")))]
         {
             let _ = blob;
             None
         }
+    }
+}
+
+/// Writes a file that only this user can read, where the system knows that from the file itself.
+fn write_own(path: &Path, body: &[u8]) -> std::io::Result<()> {
+    #[cfg(unix)]
+    {
+        use std::io::Write;
+        use std::os::unix::fs::OpenOptionsExt;
+        // An old file keeps its own rights, so it goes first.
+        let _ = std::fs::remove_file(path);
+        std::fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(path)?.write_all(body)
+    }
+    #[cfg(not(unix))]
+    {
+        std::fs::write(path, body)
     }
 }
 
@@ -470,7 +495,7 @@ impl TrustStore {
             std::fs::create_dir_all(dir).map_err(|_| TrustError::NotSaved)?;
         }
         let tmp = path.with_extension("json.tmp");
-        std::fs::write(&tmp, body).map_err(|_| TrustError::NotSaved)?;
+        write_own(&tmp, body.as_bytes()).map_err(|_| TrustError::NotSaved)?;
         std::fs::rename(&tmp, path).map_err(|_| {
             let _ = std::fs::remove_file(&tmp);
             TrustError::NotSaved

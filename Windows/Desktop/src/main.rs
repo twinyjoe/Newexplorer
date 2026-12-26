@@ -3,6 +3,8 @@
 // A Tauri 2 window (Rust + WebView2) that shows the screens served by the Companion engine,
 // newexplorer-companion.exe, on 127.0.0.1. The engine keeps doing all the work (USB, Wi-Fi,
 // files, transfers); this window only draws it. Closing the window leaves the engine in the tray.
+//
+// The same window runs on Linux, on WebKitGTK. There the engine stays in the background without a tray.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 use std::io::{Read, Write};
@@ -59,10 +61,19 @@ fn parse_args(args: &[String]) -> Options {
     o
 }
 
+/// Where the engine keeps its settings and logs.
+fn settings_dir() -> Option<PathBuf> {
+    if cfg!(windows) {
+        std::env::var_os("APPDATA").map(|a| PathBuf::from(a).join("NewExplorer"))
+    } else {
+        std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".config").join("newexplorer"))
+    }
+}
+
 /// The port the engine was set to in %APPDATA%\NewExplorer\config.json, else 8089.
 fn configured_port() -> u16 {
-    let Some(appdata) = std::env::var_os("APPDATA") else { return DEFAULT_UI_PORT };
-    let path = PathBuf::from(appdata).join("NewExplorer").join("config.json");
+    let Some(dir) = settings_dir() else { return DEFAULT_UI_PORT };
+    let path = dir.join("config.json");
     std::fs::read_to_string(path)
         .ok()
         .and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok())
@@ -91,8 +102,7 @@ fn log(line: &str) {
     static SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
     let _guard=LOCK.lock().unwrap_or_else(|p|p.into_inner());
-    let Some(appdata) = std::env::var_os("APPDATA") else { return };
-    let dir=PathBuf::from(appdata).join("NewExplorer");
+    let Some(dir)=settings_dir() else { return };
     let _=std::fs::create_dir_all(&dir);
     let path=dir.join("window.log");
     if std::fs::metadata(&path).is_ok_and(|m|m.len()>1024*1024)
@@ -131,21 +141,28 @@ fn stop_stuck_engines() -> bool {
     done
 }
 
+/// On Linux the engine itself ends the one that runs for this user.
 #[cfg(not(windows))]
 fn stop_stuck_engines() -> bool {
-    false
+    let Some(exe) = engine() else { return false };
+    std::process::Command::new(exe).arg("--quit").output()
+        .is_ok_and(|o| String::from_utf8_lossy(&o.stdout).contains("has stopped"))
 }
 
-/// Starts newexplorer-companion.exe, which the setup file puts beside this window, in the tray.
+/// The engine, which the setup file puts beside this window.
+fn engine() -> Option<PathBuf> {
+    let name = if cfg!(windows) { "newexplorer-companion.exe" } else { "newexplorer-companion" };
+    let exe = std::env::current_exe().ok()?.parent()?.join(name);
+    exe.is_file().then_some(exe)
+}
+
+/// Starts the engine in the tray.
 fn start_engine() -> bool {
-    let Some(dir) = std::env::current_exe().ok().and_then(|e| e.parent().map(PathBuf::from)) else { return false };
-    let exe = dir.join("newexplorer-companion.exe");
-    if !exe.is_file() {
-        return false;
-    }
-    let mut cmd = std::process::Command::new(exe);
+    let Some(exe) = engine() else { return false };
+    let Some(dir) = exe.parent() else { return false };
+    let mut cmd = std::process::Command::new(&exe);
     // Build 80: the engine gets none of this window's handles.
-    cmd.arg("--background").current_dir(&dir)
+    cmd.arg("--background").current_dir(dir)
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::null());
@@ -237,7 +254,8 @@ fn connect(app: AppHandle, opts: Options) {
                 } else if port_taken(port) {
                     format!("Another program is using port {port}, which the Companion engine needs. Restart your PC and open NewExplorer Companion again.")
                 } else {
-                    "The Companion engine didn't start. Restart your PC, or reinstall NewExplorer Companion. Details are in %APPDATA%\\NewExplorer\\companion.log.".to_string()
+                    "The Companion engine didn't start. Restart your PC, or reinstall NewExplorer Companion. Details are in ".to_string()
+                        + if cfg!(windows) { "%APPDATA%\\NewExplorer\\companion.log." } else { "~/.config/newexplorer/companion.log." }
                 };
                 log("engine still not answering after 20 s");
                 let _ = win.eval(&format!("window.nxSplashError&&window.nxSplashError({})", serde_json::Value::from(text)));
@@ -276,9 +294,7 @@ fn connect(app: AppHandle, opts: Options) {
 
 /// True when the engine wrote that it stopped on purpose (Quit in the tray, or an update).
 fn engine_quit_on_purpose() -> bool {
-    std::env::var_os("APPDATA")
-        .map(|a| PathBuf::from(a).join("NewExplorer").join("engine-quit").is_file())
-        .unwrap_or(false)
+    settings_dir().is_some_and(|d| d.join("engine-quit").is_file())
 }
 
 /// Build 63: the window keeps an eye on the engine. If it stops (nothing on the port for two
@@ -350,6 +366,11 @@ fn watch_transparency(app: AppHandle) {
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let opts = parse_args(&args);
+    // On older graphics WebKit's fast path can leave the window empty. The plain one always draws.
+    #[cfg(target_os = "linux")]
+    if std::env::var_os("WEBKIT_DISABLE_DMABUF_RENDERER").is_none() {
+        std::env::set_var("WEBKIT_DISABLE_DMABUF_RENDERER", "1");
+    }
     tauri::Builder::default()
         // One window at a time: a second start (Start menu, the tray's Open) brings this one forward.
         .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
@@ -374,7 +395,8 @@ fn main() {
                 .min_inner_size(980.0, 640.0)
                 .center()
                 .decorations(false)
-                .transparent(true)
+                // Without a compositor, which Linux may lack, a see-through window shows black.
+                .transparent(cfg!(windows))
                 .shadow(true)
                 .resizable(true)
                 .visible(false)

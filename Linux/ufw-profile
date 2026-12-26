@@ -1,0 +1,4 @@
+[NewExplorer Companion]
+title=NewExplorer Companion
+description=Lets your paired phone reach this PC over Wi-Fi
+ports=8088/tcp
