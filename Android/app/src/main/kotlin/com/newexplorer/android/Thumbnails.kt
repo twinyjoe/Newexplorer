@@ -79,23 +79,31 @@ class Thumbnails(private val context: Context) {
         val backend: Backend = item.backend
         if (backend is CompanionBackend) return backend.thumbnail(item.entry.path, 128)?.let { BitmapFactory.decodeByteArray(it, 0, it.size) }
         val file = (backend as? LocalBackend)?.file(item.entry.path) ?: (backend as? PhotosBackend)?.file(item.entry.path) ?: return null
-        return if (kind == Kind.VIDEO) frame(file, size) else Pictures.read(file, size)
+        return if (kind == Kind.VIDEO) Pictures.frame(file, size) else Pictures.read(file, size)
     }
+}
 
-    private fun frame(file: File, size: Int): Bitmap? {
+object Pictures {
+    /** A picture out of a video whose shorter side is about [size], or null when there is none. */
+    fun frame(file: File, size: Int): Bitmap? {
         val video = MediaMetadataRetriever()
         try {
             video.setDataSource(file.path)
             val full = video.getFrameAtTime(1_000_000) ?: return null
             val part = size.toFloat() / minOf(full.width, full.height)
-            return if (part >= 1) full else Bitmap.createScaledBitmap(full, (full.width * part).toInt().coerceAtLeast(1), (full.height * part).toInt().coerceAtLeast(1), true)
+            return if (part >= 1) full else scaled(full, part)
         } finally {
             video.release()
         }
     }
-}
 
-object Pictures {
+    fun scaled(bitmap: Bitmap, part: Float): Bitmap = Bitmap.createScaledBitmap(
+        bitmap, (bitmap.width * part).toInt().coerceAtLeast(1), (bitmap.height * part).toInt().coerceAtLeast(1), true,
+    )
+
+    fun jpeg(bitmap: Bitmap, quality: Int): ByteArray =
+        java.io.ByteArrayOutputStream().also { bitmap.compress(Bitmap.CompressFormat.JPEG, quality, it) }.toByteArray()
+
     /** A picture whose shorter side is at least [side], turned the way the camera was held. Null when it can't be read. */
     fun read(file: File, side: Int, most: Int = 4096): Bitmap? {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }

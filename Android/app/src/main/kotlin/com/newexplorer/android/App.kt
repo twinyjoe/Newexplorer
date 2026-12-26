@@ -36,6 +36,7 @@ open class App : Application() {
     lateinit var places: Places
         private set
     val work = Work(this)
+    val access by lazy { PcAccess(this) }
     val thumbnails by lazy { Thumbnails(this) }
 
     /** Both panes live here, so turning the phone or a new look keeps their folders. */
@@ -132,6 +133,14 @@ class Settings(context: Context) {
     var tabs: Boolean
         get() = store.getBoolean("tabs", false)
         set(value) = store.edit().putBoolean("tabs", value).apply()
+
+    /** What a PC gets that may open this phone. */
+    var sharesPhotos: Boolean
+        get() = store.getBoolean("sharesPhotos", true)
+        set(value) = store.edit().putBoolean("sharesPhotos", value).apply()
+    var sharesFiles: Boolean
+        get() = store.getBoolean("sharesFiles", true)
+        set(value) = store.edit().putBoolean("sharesFiles", value).apply()
 
     /** This phone as a PC knows it. Made once and kept. */
     val phoneId: String

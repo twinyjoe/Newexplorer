@@ -2,7 +2,7 @@
 
 A file manager with two panes for Android 8 and later. It copies and moves files between the phone, NewExplorer Companion on a Windows PC, and SMB, SFTP and WebDAV servers. It opens archives, 3D models, toolpaths, drawings, Markdown and code.
 
-This is an early version. It builds, and its automatic tests pass. Version 0.1.81 opened on a phone and crashed when it sorted a folder. Version 0.1.82 fixes that, and **has not run on a phone yet.** What is tested and what is missing is in [context/progress-tracker.md](context/progress-tracker.md).
+This is an early version. It builds, and its automatic tests pass. Version 0.1.82 works on a phone. Version 0.1.83 lets the PC open the phone, and **has not run on a phone yet.** What is tested and what is missing is in [context/progress-tracker.md](context/progress-tracker.md).
 
 ## Build with Android Studio
 
@@ -26,7 +26,7 @@ gradle :desugar:test :core:test :apk:engineTest :apk:test :apk:apk
 
 The app is `nosdk/build/apk/apk/NewExplorer-Android-<version>-debug.apk`. The last step reads the finished APK, and stops if it needs something that Android 8 doesn't have. See [nosdk/api/README.md](nosdk/api/README.md). The tests also draw the screens as pictures into `nosdk/build/apk/screens`.
 
-The SMB tests need `samba`, the disc image test needs `genisoimage`, and the pairing tests need Companion's own program: build `Companion/` and give its path in `NX_COMPANION`. Without these, those tests are skipped.
+The SMB tests need `samba`, the disc image test needs `genisoimage`, and the pairing tests need Companion's own program: build `Companion/` and give its path in `NX_COMPANION`, and the one of the tag `v2.0.71` in `NX_COMPANION_71`. Without these, those tests are skipped.
 
 ## Install
 
@@ -40,4 +40,14 @@ On the first start, tap **Allow access to your files** and switch it on for NewE
 2. On the phone, tap **Add a PC or server**, then **Scan the code of your PC**.
 3. Press **Approve** on the PC if both show the same six digits.
 
+Companion 2.0.71 has no **Approve**. It takes the phone at once.
+
 Phone and PC have to be in the same network.
+
+### Open the phone on the PC
+
+1. On the phone, tap **Connections** at the top, then **Open this phone on a PC**.
+2. Choose photos, files or both, and tap **Turn on**.
+3. In Companion, open **iPhone Files** or **Photos**. Companion calls every phone an iPhone.
+
+It stays on until you turn it off there or in the notification. After a restart of the phone, open the app once. With Companion 2.0.71 the PC can add files but not replace or delete any: that needs the newer Companion of this repository.

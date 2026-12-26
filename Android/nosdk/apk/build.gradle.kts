@@ -35,6 +35,7 @@ sourceSets {
     test {
         java.srcDir("../androidx-test-stubs")
         kotlin.srcDir(app.resolve("test/kotlin"))
+        kotlin.srcDir(app.resolve("../../core/src/partners/kotlin"))
         resources.srcDir(app.resolve("test/resources"))
     }
 }

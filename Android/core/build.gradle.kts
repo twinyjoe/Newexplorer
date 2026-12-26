@@ -16,6 +16,9 @@ kotlin {
     }
 }
 
+// Companion's own program as a partner, for the tests of the app too.
+sourceSets.test { kotlin.srcDir("src/partners/kotlin") }
+
 // Android 8 has Java 8's classes. Anything newer has to fail here and not on a phone.
 tasks.compileKotlin { compilerOptions.freeCompilerArgs.add("-Xjdk-release=1.8") }
 
@@ -45,5 +48,5 @@ tasks.test {
     // The iPhone app's and Companion's own sample files.
     systemProperty("nx.repo", rootProject.file("../..").takeIf { it.resolve("Companion").isDirectory }?.path
         ?: rootProject.file("..").path)
-    providers.environmentVariable("NX_COMPANION").orNull?.let { environment("NX_COMPANION", it) }
+    for (name in listOf("NX_COMPANION", "NX_COMPANION_71")) providers.environmentVariable(name).orNull?.let { environment(name, it) }
 }

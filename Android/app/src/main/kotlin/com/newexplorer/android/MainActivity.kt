@@ -199,6 +199,7 @@ class MainActivity : Activity() {
         super.onResume()
         app.work.watcher = ::work
         app.work.changed = { app.panes.forEach { it.load() } }
+        app.access.refresh(retry = true)
         // Android's page for access to all files gives no answer, so it is checked on the way back.
         val access = app.places.allowed
         if (access != hadAccess) {

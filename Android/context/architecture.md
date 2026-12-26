@@ -19,6 +19,8 @@
 - `core/`: everything that touches a file or a server. It knows nothing of Android.
 - `core/…/Model.kt`: `Backend`, the one interface every place implements.
 - `core/…/Transfer.kt`: the only code that copies, moves or replaces.
+- `core/…/PhoneServer.kt`: answers the requests of a paired PC for this phone's files and photos. `PhoneLink.kt`: the connections that the phone leaves at the PC for them.
+- `app/…/PcAccess.kt`: which PCs may open this phone, and the service that keeps it reachable.
 - `app/…/Pane.kt`: what a pane shows. `PaneView.kt` only draws it.
 - `app/…/Actions.kt`: what buttons and menus do. `Connections.kt`: PCs and servers.
 - `app/…/Work.kt`: one long operation at a time, its questions, and the service that keeps Android from ending it.
@@ -40,6 +42,8 @@
 
 - The phone's files need Android's "all files" access. Without it the app has only its own folder.
 - Companion: the code gives the address and the certificate's fingerprint. The PC approves the phone after both show the same six digits. The phone then has a grant of its own, and the code's password is forgotten.
+- Companion before Build 76 approves nobody and gives no grant. For it the phone keeps the password of the code.
+- A PC opens this phone only while that is turned on for it, and only with the key of its pairing. Nothing listens on the phone: it calls the PC, at the certificate it saved.
 - WebDAV and Companion trust exactly one certificate if Android doesn't trust it: the one the person accepted.
 - SFTP asks about the host key before it sends a password. A changed key is shown as a warning.
 - Other apps get a single file through `FilesProvider`, only for reading, and only when the person shares or opens it.
@@ -57,3 +61,5 @@
 9. No file or network access runs on the main thread.
 10. `core` has no Android class.
 11. The APK names nothing that Android 8 lacks, unless the code asks for it only where it exists.
+12. A PC reaches only the places that are shared with it, and never leaves them by a path or a link. Turning it off ends what runs.
+13. A PC replaces or deletes only the version of an item that it was shown.

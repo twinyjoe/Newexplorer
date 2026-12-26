@@ -12,6 +12,9 @@ data class Clash(val incoming: Entry, val existing: Entry, val moving: Boolean, 
 /** The answer, and whether it also holds for the names that follow. */
 data class Answer(val choice: Choice, val forAll: Boolean = false)
 
+/** The bytes that arrived aren't the ones that were sent. */
+class WrongDigest : ExplorerError("The file changed on its way, so nothing was kept. Send it again.")
+
 data class Source(val backend: Backend, val entry: Entry)
 
 /**
@@ -107,19 +110,41 @@ class Transfer(
     }
 
     /** Saves an edited file: [bytes] take the place of the file at [path] if that one is still at [revision]. */
-    fun save(bytes: ByteArray, to: Backend, path: String, revision: String) {
-        val memory = object : Backend {
-            override val title = "Editor"
-            override val identity = "memory"
+    fun save(bytes: ByteArray, to: Backend, path: String, revision: String) =
+        receive(bytes.inputStream(), bytes.size.toLong(), null, to, path, revision)
+
+    /**
+     * Keeps [input] as the file at [path]: as a new one, or in the place of the one that is still at [revision]. With
+     * [sha256] nothing is kept unless these very bytes arrived.
+     */
+    fun receive(input: InputStream, size: Long?, sha256: String?, to: Backend, path: String, revision: String?) {
+        val stream = object : Backend {
+            override val title = "Stream"
+            override val identity = "stream"
             override fun list(path: String) = emptyList<Entry>()
-            override fun stat(path: String) = Entry(Paths.name(path), path, false, bytes.size.toLong())
-            override fun open(path: String, offset: Long): InputStream = bytes.inputStream()
+            override fun stat(path: String) = Entry(Paths.name(path), path, false, size)
+            override fun open(path: String, offset: Long): InputStream = if (sha256 == null) input else ProvenInput(input, sha256)
             override fun write(path: String, input: InputStream, size: Long?, modified: Long?, meter: Meter) = null
             override fun makeFolder(path: String) = Unit
             override fun rename(from: String, to: String) = Unit
             override fun delete(path: String, meter: Meter) = Unit
         }
-        copy(Source(memory, memory.stat(path)), to, Paths.parent(path), path, revision, move = false)
+        copy(Source(stream, stream.stat(path)), to, Paths.parent(path), path, revision, move = false)
+    }
+
+    /** Ends with an error instead of the end of the file when the bytes aren't the promised ones. */
+    private class ProvenInput(input: InputStream, private val sha256: String) : FilterInputStream(input) {
+        private val sha = MessageDigest.getInstance("SHA-256")
+        private val same by lazy { Bytes.hex(sha.digest()).equals(sha256, ignoreCase = true) }
+
+        override fun read(): Int = ByteArray(1).let { if (read(it, 0, 1) < 0) -1 else it[0].toInt() and 255 }
+
+        override fun read(b: ByteArray, off: Int, len: Int): Int = `in`.read(b, off, len).also {
+            if (it > 0) sha.update(b, off, it)
+            if (it < 0 && !same) throw WrongDigest()
+        }
+
+        override fun markSupported() = false
     }
 
     /** Two views of one place, such as two folders of the phone, name the same item differently. */

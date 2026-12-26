@@ -18,6 +18,7 @@ import com.newexplorer.core.ExplorerError
 import com.newexplorer.core.LocalBackend
 import com.newexplorer.core.Meter
 import com.newexplorer.core.Names
+import com.newexplorer.core.SharedPhotos
 import java.io.File
 import java.io.InputStream
 
@@ -36,7 +37,7 @@ class Places(private val context: Context) {
     val phone by lazy { LocalBackend(Environment.getExternalStorageDirectory(), "Internal storage") }
 
     /** Memory cards and USB drives that are in now. */
-    private fun drives(): List<LocalBackend> {
+    fun drives(): List<LocalBackend> {
         val storage = context.getSystemService(StorageManager::class.java)
         return storage.storageVolumes.filter { !it.isPrimary && it.state == Environment.MEDIA_MOUNTED }.mapNotNull { volume ->
             val folder = if (Build.VERSION.SDK_INT >= 30) volume.directory else volume.uuid?.let { File("/storage/$it") }
@@ -81,7 +82,10 @@ class PhotosBackend(private val context: Context) : Backend {
     override val identity = "photos"
     override val writable get() = false
 
-    private class Item(val entry: Entry, val file: File, val album: String, val albumName: String, val video: Boolean)
+    private class Item(
+        val entry: Entry, val file: File, val album: String, val albumName: String, val video: Boolean,
+        val width: Int, val height: Int, val length: Long,
+    )
 
     private val files = MediaStore.Files.getContentUri("external")
     @Volatile private var known: Map<String, Item> = emptyMap()
@@ -91,6 +95,7 @@ class PhotosBackend(private val context: Context) : Backend {
         val columns = arrayOf(
             MediaStore.Files.FileColumns._ID, MediaStore.Files.FileColumns.DISPLAY_NAME, MediaStore.Files.FileColumns.DATA,
             MediaStore.Files.FileColumns.SIZE, MediaStore.Files.FileColumns.DATE_MODIFIED, MediaStore.Files.FileColumns.MEDIA_TYPE,
+            MediaStore.MediaColumns.WIDTH, MediaStore.MediaColumns.HEIGHT, MediaStore.Video.VideoColumns.DURATION,
         )
         val kinds = "${MediaStore.Files.FileColumns.MEDIA_TYPE} IN (${MediaStore.Files.FileColumns.MEDIA_TYPE_IMAGE}, ${MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO})"
         val found = ArrayList<Item>()
@@ -104,7 +109,7 @@ class PhotosBackend(private val context: Context) : Backend {
                 if (name.startsWith(Names.PREFIX)) continue
                 // The number in the path keeps two photos with one name apart.
                 val entry = Entry(name, "/${it.getLong(0)}", false, it.getLong(3), it.getLong(4) * 1000)
-                found += Item(entry, file, album, file.parentFile?.name.orEmpty(), it.getInt(5) == MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO)
+                found += Item(entry, file, album, file.parentFile?.name.orEmpty(), it.getInt(5) == MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO, it.getInt(6), it.getInt(7), it.getLong(8))
             }
         }
         return found
@@ -122,8 +127,7 @@ class PhotosBackend(private val context: Context) : Backend {
     )
 
     override fun list(path: String): List<Entry> {
-        val items = query()
-        known = items.associateBy { it.entry.path.drop(1) }
+        val items = look()
         if (path == "/") {
             val albums = items.groupBy { it.album }.entries.sortedByDescending { it.value.size }
             return groups.map { (key, group) -> Entry(group.first, "/$key", true, modified = null) } +
@@ -142,6 +146,42 @@ class PhotosBackend(private val context: Context) : Backend {
 
     fun file(path: String): File? = known[path.substringAfterLast('/')]?.file
     fun uri(path: String): Uri? = path.substringAfterLast('/').toLongOrNull()?.let { ContentUris.withAppendedId(files, it) }
+
+    /** The same folders for a PC. Its names for them are the iPhone app's. */
+    val shared = object : SharedPhotos {
+        override fun albums(): List<SharedPhotos.Album> {
+            val items = look()
+            return groups.map { (key, group) -> SharedPhotos.Album(key, group.first, true, items.count(group.second)) } +
+                items.groupBy { it.album }.entries.sortedByDescending { it.value.size }
+                    .map { (album, all) -> SharedPhotos.Album("album:${hex(album)}", all.first().albumName, false, all.size) }
+        }
+
+        override fun photos(album: String): List<SharedPhotos.Photo> {
+            val wanted = groups[album]?.second ?: { item: Item -> "album:${hex(item.album)}" == album }
+            return look().filter(wanted).map {
+                SharedPhotos.Photo(
+                    it.entry.path.drop(1), it.entry.name, it.video, it.entry.modified ?: 0, it.width, it.height, if (it.video) it.length / 1000.0 else null,
+                )
+            }
+        }
+
+        override fun file(id: String): File? = known[id]?.file ?: run { look() }.let { known[id]?.file }
+
+        override fun picture(id: String, pixels: Int): ByteArray? {
+            val file = file(id) ?: return null
+            val large = (if (Kind.of(file.name) == Kind.VIDEO) Pictures.frame(file, pixels) else Pictures.read(file, pixels)) ?: return null
+            val part = pixels.toFloat() / maxOf(large.width, large.height)
+            return Pictures.jpeg(if (part >= 1) large else Pictures.scaled(large, part), 85)
+        }
+
+        override fun converted(id: String): ByteArray? {
+            val file = file(id) ?: return null
+            if (Names.extension(file.name) !in setOf("heic", "heif", "avif")) return null
+            return Pictures.jpeg(Pictures.read(file, 8192, 8192) ?: throw ExplorerError("The phone can’t turn “${file.name}” into a JPEG."), 92)
+        }
+    }
+
+    private fun look() = query().also { items -> known = items.associateBy { it.entry.path.drop(1) } }
 
     override fun stat(path: String): Entry? {
         val file = file(path) ?: return null

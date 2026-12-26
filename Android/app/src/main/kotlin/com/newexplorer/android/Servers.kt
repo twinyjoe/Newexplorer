@@ -25,6 +25,7 @@ import javax.crypto.spec.GCMParameterSpec
  * A saved PC or server.
  * @param address the host, or the whole address for WebDAV and Companion
  * @param trust the certificate or host key that the person accepted
+ * @param opens the PC may open this phone's files and photos. See [PcAccess].
  */
 data class Server(
     val kind: Kind,
@@ -37,6 +38,7 @@ data class Server(
     val key: String? = null,
     val trust: String? = null,
     val pairing: Pairing? = null,
+    val opens: Boolean = false,
     val id: String = Journal.newId(),
 ) {
     enum class Kind(val title: String, val icon: Int) {
@@ -47,6 +49,9 @@ data class Server(
     }
 
     val title: String get() = name.ifBlank { address } + if (share.isEmpty()) "" else "/$share"
+
+    /** Companion before Build 76 gave this phone no grant, so the PC's own password is kept. */
+    val hasGrant: Boolean get() = pairing != null && secret.length == 64
 
     fun backend(): Backend = when (kind) {
         Kind.SMB -> SmbBackend(SmbLogin(address, user, secret, port = if (port == 0) 445 else port), share, name)
@@ -60,7 +65,7 @@ data class Server(
 
     fun toMap() = mapOf(
         "kind" to kind.name, "name" to name, "address" to address, "port" to port, "share" to share, "user" to user, "secret" to secret,
-        "key" to key, "trust" to trust, "pairing" to pairing?.id, "pairingKey" to pairing?.key, "id" to id,
+        "key" to key, "trust" to trust, "pairing" to pairing?.id, "pairingKey" to pairing?.key, "opens" to opens, "id" to id,
     )
 
     companion object {
@@ -70,7 +75,7 @@ data class Server(
             return Server(
                 Kind.values().firstOrNull { it.name == text("kind") } ?: return null, text("name").orEmpty(), text("address") ?: return null,
                 (map["port"] as? Number)?.toInt() ?: 0, text("share").orEmpty(), text("user").orEmpty(), text("secret").orEmpty(),
-                text("key"), text("trust"), pairing, text("id") ?: return null,
+                text("key"), text("trust"), pairing, map["opens"] == true, text("id") ?: return null,
             )
         }
     }

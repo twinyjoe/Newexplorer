@@ -43,16 +43,22 @@
 26 android/app/AlertDialog.dismiss()V
 26 android/app/AlertDialog.getButton(I)Landroid/widget/Button;
 26 android/app/AlertDialog.getWindow()Landroid/view/Window;
+26 android/app/AlertDialog.setOnDismissListener(Landroid/content/DialogInterface$OnDismissListener;)V
 26 android/app/Application
 26 android/app/Application.<init>()V
 26 android/app/Application.getCacheDir()Ljava/io/File;
 26 android/app/Application.getFilesDir()Ljava/io/File;
+26 android/app/Application.getSystemService(Ljava/lang/Class;)Ljava/lang/Object;
 26 android/app/Application.onCreate()V
 26 android/app/Application.startForegroundService(Landroid/content/Intent;)Landroid/content/ComponentName;
-26 android/app/Application.stopService(Landroid/content/Intent;)Z
 26 android/app/Notification
+26 android/app/Notification$Action
+26 android/app/Notification$Action$Builder
+26 android/app/Notification$Action$Builder.<init>(Landroid/graphics/drawable/Icon;Ljava/lang/CharSequence;Landroid/app/PendingIntent;)V
+26 android/app/Notification$Action$Builder.build()Landroid/app/Notification$Action;
 26 android/app/Notification$Builder
 26 android/app/Notification$Builder.<init>(Landroid/content/Context;Ljava/lang/String;)V
+26 android/app/Notification$Builder.addAction(Landroid/app/Notification$Action;)Landroid/app/Notification$Builder;
 26 android/app/Notification$Builder.build()Landroid/app/Notification;
 26 android/app/Notification$Builder.setContentIntent(Landroid/app/PendingIntent;)Landroid/app/Notification$Builder;
 26 android/app/Notification$Builder.setContentText(Ljava/lang/CharSequence;)Landroid/app/Notification$Builder;
@@ -68,6 +74,7 @@
 26 android/app/NotificationManager.notify(ILandroid/app/Notification;)V
 26 android/app/PendingIntent
 26 android/app/PendingIntent.getActivity(Landroid/content/Context;ILandroid/content/Intent;I)Landroid/app/PendingIntent;
+26 android/app/PendingIntent.getService(Landroid/content/Context;ILandroid/content/Intent;I)Landroid/app/PendingIntent;
 26 android/app/Service
 26 android/app/Service.<init>()V
 26 android/app/Service.getString(I)Ljava/lang/String;
@@ -75,7 +82,7 @@
 26 android/app/Service.onDestroy()V
 26 android/app/Service.startForeground(ILandroid/app/Notification;)V
 29 ! android/app/Service.startForeground(ILandroid/app/Notification;I)V
-26 android/app/Service.stopSelf()V
+26 android/app/Service.stopSelf(I)V
 26 android/app/UiModeManager
 31 ! android/app/UiModeManager.setApplicationNightMode(I)V
 26 android/content/ClipData
@@ -120,6 +127,7 @@
 26 android/content/Intent.putExtra(Ljava/lang/String;Landroid/os/Parcelable;)Landroid/content/Intent;
 26 android/content/Intent.putExtra(Ljava/lang/String;Ljava/lang/String;)Landroid/content/Intent;
 26 android/content/Intent.putParcelableArrayListExtra(Ljava/lang/String;Ljava/util/ArrayList;)Landroid/content/Intent;
+26 android/content/Intent.setAction(Ljava/lang/String;)Landroid/content/Intent;
 26 android/content/Intent.setClipData(Landroid/content/ClipData;)V
 26 android/content/Intent.setData(Landroid/net/Uri;)Landroid/content/Intent;
 26 android/content/Intent.setDataAndType(Landroid/net/Uri;Ljava/lang/String;)Landroid/content/Intent;
@@ -156,8 +164,11 @@
 26 android/database/MatrixCursor.<init>([Ljava/lang/String;I)V
 26 android/database/MatrixCursor.addRow(Ljava/lang/Iterable;)V
 26 android/graphics/Bitmap
+26 android/graphics/Bitmap$CompressFormat
+26 android/graphics/Bitmap$CompressFormat.JPEG:Landroid/graphics/Bitmap$CompressFormat;
 26 android/graphics/Bitmap$Config
 26 android/graphics/Bitmap$Config.ARGB_8888:Landroid/graphics/Bitmap$Config;
+26 android/graphics/Bitmap.compress(Landroid/graphics/Bitmap$CompressFormat;ILjava/io/OutputStream;)Z
 26 android/graphics/Bitmap.createBitmap(IILandroid/graphics/Bitmap$Config;)Landroid/graphics/Bitmap;
 26 android/graphics/Bitmap.createBitmap(Landroid/graphics/Bitmap;IIIILandroid/graphics/Matrix;Z)Landroid/graphics/Bitmap;
 26 android/graphics/Bitmap.createScaledBitmap(Landroid/graphics/Bitmap;IIZ)Landroid/graphics/Bitmap;
@@ -259,6 +270,7 @@
 26 android/graphics/drawable/GradientDrawable.setColor(I)V
 26 android/graphics/drawable/GradientDrawable.setCornerRadius(F)V
 26 android/graphics/drawable/GradientDrawable.setStroke(II)V
+26 android/graphics/drawable/Icon
 26 android/graphics/drawable/RippleDrawable
 26 android/graphics/drawable/RippleDrawable.<init>(Landroid/content/res/ColorStateList;Landroid/graphics/drawable/Drawable;Landroid/graphics/drawable/Drawable;)V
 26 android/graphics/pdf/PdfRenderer
@@ -328,6 +340,12 @@
 26 android/media/MediaScannerConnection
 26 android/media/MediaScannerConnection$OnScanCompletedListener
 26 android/media/MediaScannerConnection.scanFile(Landroid/content/Context;[Ljava/lang/String;[Ljava/lang/String;Landroid/media/MediaScannerConnection$OnScanCompletedListener;)V
+26 android/net/ConnectivityManager
+26 android/net/ConnectivityManager$NetworkCallback
+26 android/net/ConnectivityManager$NetworkCallback.<init>()V
+26 android/net/ConnectivityManager.registerDefaultNetworkCallback(Landroid/net/ConnectivityManager$NetworkCallback;)V
+26 android/net/ConnectivityManager.unregisterNetworkCallback(Landroid/net/ConnectivityManager$NetworkCallback;)V
+26 android/net/Network
 26 android/net/Uri
 26 android/net/Uri$Builder
 26 android/net/Uri$Builder.<init>()V
@@ -2602,6 +2620,7 @@
 26 java/net/Socket.setReceiveBufferSize(I)V
 26 java/net/Socket.setSendBufferSize(I)V
 26 java/net/Socket.setSoTimeout(I)V
+26 java/net/Socket.setTcpNoDelay(Z)V
 26 java/net/SocketAddress
 26 java/net/SocketAddress.toString()Ljava/lang/String;
 26 java/net/SocketException
@@ -2614,6 +2633,7 @@
 26 java/net/URI.create(Ljava/lang/String;)Ljava/net/URI;
 26 java/net/URI.getHost()Ljava/lang/String;
 26 java/net/URI.getPath()Ljava/lang/String;
+26 java/net/URI.getPort()I
 26 java/net/URI.getRawQuery()Ljava/lang/String;
 26 java/net/URI.getScheme()Ljava/lang/String;
 26 java/net/URI.getSchemeSpecificPart()Ljava/lang/String;
@@ -4381,6 +4401,7 @@
 26 java/util/HashMap.<init>(I)V
 26 java/util/HashMap.<init>(IF)V
 26 java/util/HashMap.<init>(Ljava/util/Map;)V
+26 java/util/HashMap.clear()V
 26 java/util/HashMap.computeIfAbsent(Ljava/lang/Object;Ljava/util/function/Function;)Ljava/lang/Object;
 26 java/util/HashMap.containsKey(Ljava/lang/Object;)Z
 26 java/util/HashMap.entrySet()Ljava/util/Set;
@@ -4395,6 +4416,7 @@
 26 java/util/HashSet.<init>(Ljava/util/Collection;)V
 26 java/util/HashSet.add(Ljava/lang/Object;)Z
 26 java/util/HashSet.addAll(Ljava/util/Collection;)Z
+26 java/util/HashSet.clear()V
 26 java/util/HashSet.contains(Ljava/lang/Object;)Z
 26 java/util/HashSet.iterator()Ljava/util/Iterator;
 26 java/util/Hashtable
@@ -4974,6 +4996,7 @@
 26 java/util/concurrent/ConcurrentHashMap.getOrDefault(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;
 26 java/util/concurrent/ConcurrentHashMap.isEmpty()Z
 26 java/util/concurrent/ConcurrentHashMap.newKeySet()Ljava/util/concurrent/ConcurrentHashMap$KeySetView;
+26 java/util/concurrent/ConcurrentHashMap.putIfAbsent(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;
 26 java/util/concurrent/ConcurrentHashMap.remove(Ljava/lang/Object;)Ljava/lang/Object;
 26 java/util/concurrent/ConcurrentHashMap.remove(Ljava/lang/Object;Ljava/lang/Object;)Z
 26 java/util/concurrent/ConcurrentHashMap.replace(Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;)Z

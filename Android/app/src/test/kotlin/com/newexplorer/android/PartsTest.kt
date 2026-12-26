@@ -73,4 +73,14 @@ class PartsTest {
         )
         for ((name, kind) in expected) assertEquals(name, kind, Kind.of(name))
     }
+
+    /** Android ends the app when such a service goes before it has shown its notification. */
+    @Test fun aServiceShowsItselfBeforeItStops() {
+        for (type in listOf(WorkService::class.java, PcService::class.java)) {
+            val service = org.robolectric.Robolectric.buildService(type).create().startCommand(0, 1).get()
+            val shadow = org.robolectric.Shadows.shadowOf(service)
+            assertTrue(shadow.lastForegroundNotification != null)
+            assertTrue(shadow.isStoppedBySelf)
+        }
+    }
 }

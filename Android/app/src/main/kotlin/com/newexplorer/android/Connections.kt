@@ -2,7 +2,6 @@ package com.newexplorer.android
 
 import android.app.AlertDialog
 import android.content.Intent
-import android.os.Build
 import android.text.InputType
 import android.view.View
 import android.widget.EditText
@@ -26,8 +25,56 @@ class Connections(private val screen: MainActivity, private val actions: Actions
     private val app = screen.app
 
     fun show(pane: Pane) = choices(screen, "Connections", app.servers.all.map { server ->
-        Choice(server.kind.icon, server.title, server.kind.title, hold = { menu(pane, server) }) { open(pane, server) }
-    } + (if (app.servers.all.isEmpty()) emptyList() else listOf(null)) + adding(pane))
+        Choice(server.kind.icon, server.title, if (server.opens) "Can open this phone" else server.kind.title, hold = { menu(pane, server) }) { open(pane, server) }
+    } + (if (app.servers.all.isEmpty()) emptyList() else listOf(null)) + adding(pane) + null +
+        Choice(R.drawable.ic_phone, "Open this phone on a PC", "Its files and photos, in NewExplorer Companion") { access() })
+
+    // MARK: The PC opens this phone
+
+    private fun access() {
+        val able = app.servers.all.filter(app.access::possible)
+        when {
+            able.isEmpty() -> tell(screen, "Add the PC first", "Scan the QR code on the Home page of NewExplorer Companion on your PC. After that, the PC can open this phone if you let it.")
+            able.size == 1 -> access(able[0])
+            else -> choices(screen, "Open this phone on", able.map { Choice(R.drawable.ic_pc, it.title, if (it.opens) "On" else "Off") { access(it) } })
+        }
+    }
+
+    /** Says what the PC can do before it is turned on, and how it stands afterwards. */
+    fun access(server: Server) {
+        val access = app.access
+        val settings = app.settings
+        val state = label(screen, access.line(server), bold = true).apply { setPadding(0, 0, 0, context.dp(10)) }
+        fun isOn() = app.servers.all.firstOrNull { it.id == server.id }?.opens == true
+        val shown = dialog(screen, "Open this phone on “${server.name}”", null, page(screen) {
+            addView(state)
+            addView(label(context, "NewExplorer Companion on the PC then shows this phone over Wi-Fi, on its pages for an iPhone. " +
+                "Whoever sits at the PC can open, copy, add, replace, rename and delete files here until you turn this off.", 15f))
+            addView(check(context, "Photos and videos", settings.sharesPhotos) {
+                settings.sharesPhotos = it
+                access.shareAgain()
+            })
+            addView(check(context, "Files on this phone", settings.sharesFiles) {
+                settings.sharesFiles = it
+                access.shareAgain()
+            })
+            if (!app.places.allowed) addView(label(context, "NewExplorer has no access to the phone’s files yet, so the PC sees only this app’s own.", 13f, R.color.danger))
+        }) {
+            setPositiveButton(if (isOn()) "Turn off" else "Turn on", null)
+            setNegativeButton("Close", null)
+        }
+        val button = shown.getButton(AlertDialog.BUTTON_POSITIVE)
+        access.watcher = {
+            state.text = access.line(server)
+            button.text = if (isOn()) "Turn off" else "Turn on"
+        }
+        shown.setOnDismissListener { access.watcher = null }
+        button.setOnClickListener {
+            val on = !isOn()
+            access.turn(server, on)
+            if (on) screen.askForNotifications()
+        }
+    }
 
     fun add(pane: Pane) = choices(screen, "Add a PC or server", adding(pane))
 
@@ -41,8 +88,9 @@ class Connections(private val screen: MainActivity, private val actions: Actions
         Choice(R.drawable.ic_globe, Server.Kind.WEBDAV.title) { webdav(pane) },
     )
 
-    fun menu(pane: Pane, server: Server) = choices(screen, server.title, listOf(
+    fun menu(pane: Pane, server: Server) = choices(screen, server.title, listOfNotNull(
         Choice(R.drawable.ic_next, "Open") { open(pane, server) },
+        if (app.access.possible(server)) Choice(R.drawable.ic_phone, "Open this phone on the PC", if (server.opens) "On" else "Off") { access(server) } else null,
         Choice(R.drawable.ic_edit, "Rename in list") {
             ask(screen, "Name in the list", "Name", server.name, "Save") { typed ->
                 if (typed.isBlank()) "Enter a name." else null.also {
@@ -56,6 +104,7 @@ class Connections(private val screen: MainActivity, private val actions: Actions
 
     private fun forget(server: Server) = confirm(screen, "Forget “${server.title}”?", "Files on it stay as they are.", "Forget") {
         app.servers.forget(server)
+        app.access.refresh()
         app.panes.forEach { if (it.location.isHome) it.load() }
         val pairing = server.pairing ?: return@confirm
         // The PC is told too, so this phone's grant ends there. If it is off now, it can be removed in Companion's window.
@@ -69,7 +118,7 @@ class Connections(private val screen: MainActivity, private val actions: Actions
     fun open(pane: Pane, server: Server) = connect(pane, server, save = false)
 
     /** Connects, asks about an unknown certificate or host key, and only then saves and shows the server. */
-    private fun connect(pane: Pane, server: Server, save: Boolean, failed: ((Throwable) -> Unit)? = null) {
+    private fun connect(pane: Pane, server: Server, save: Boolean, failed: ((Throwable) -> Unit)? = null, then: () -> Unit = {}) {
         actions.waiting("Connecting to ${server.title}", {
             val backend = server.backend()
             try {
@@ -81,7 +130,7 @@ class Connections(private val screen: MainActivity, private val actions: Actions
             }
         }, { problem ->
             when {
-                problem is UntrustedServer -> trust(problem) { connect(pane, server.copy(trust = problem.fingerprint), true, failed) }
+                problem is UntrustedServer -> trust(problem) { connect(pane, server.copy(trust = problem.fingerprint), true, failed, then) }
                 problem is SignInFailed && server.kind == Server.Kind.COMPANION && server.pairing != null ->
                     dialog(screen, "The PC no longer trusts this phone", "It was removed in NewExplorer Companion on the PC, or the PC was set up again.") {
                         setPositiveButton("Pair again") { _, _ -> pairAgain(pane, server) }
@@ -91,8 +140,12 @@ class Connections(private val screen: MainActivity, private val actions: Actions
                 else -> tell(screen, "“${server.title}” didn’t open", words(problem))
             }
         }) { backend: Backend ->
-            if (save) app.servers.save(server)
+            if (save) {
+                app.servers.save(server)
+                app.access.refresh()
+            }
             pane.open(Location(backend))
+            then()
             // Interrupted copies on this server are finished or undone now that it can be reached.
             background.execute { recover(backend) }
         }
@@ -137,7 +190,7 @@ class Connections(private val screen: MainActivity, private val actions: Actions
     private fun words(field: EditText) = field.text.toString().trim()
 
     private fun submit(pane: Pane, form: AlertDialog, server: Server) {
-        connect(pane, server, save = true) { tell(screen, "“${server.title}” didn’t open", words(it)) }
+        connect(pane, server, save = true, failed = { tell(screen, "“${server.title}” didn’t open", words(it)) })
         form.dismiss()
     }
 
@@ -238,8 +291,6 @@ class Connections(private val screen: MainActivity, private val actions: Actions
         screen, "Pair again", "Scan the QR code on the Home page of NewExplorer Companion on “${server.title}”, from “Add a PC or server” in pane ${pane.label}.",
     )
 
-    private fun phoneName() = "${Build.MANUFACTURER} ${Build.MODEL}".trim()
-
     private fun companion(server: Server) = server.backend() as CompanionBackend
 
     private fun pair(pane: Pane, server: Server) {
@@ -284,7 +335,14 @@ class Connections(private val screen: MainActivity, private val actions: Actions
                     shown.dismiss()
                     val grant = answer.grant ?: return tell(screen, "The PC gave no access", "Update NewExplorer Companion on the PC and try again.")
                     // From now on this phone uses its own grant, and the password from the code is forgotten.
-                    connect(pane, server.copy(secret = grant, pairing = pairing), save = true)
+                    val paired = server.copy(secret = grant, pairing = pairing)
+                    connect(pane, paired, save = true) { access(paired) }
+                }
+                // Companion before Build 76 asks nobody. It knows this phone's key now, and the phone keeps the PC's password.
+                PairState.OLD -> {
+                    shown.dismiss()
+                    val paired = server.copy(pairing = pairing)
+                    connect(pane, paired, save = true) { access(paired) }
                 }
                 PairState.REVOKED -> {
                     shown.dismiss()

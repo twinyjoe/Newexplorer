@@ -12,8 +12,6 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
-import java.net.HttpURLConnection
-import java.net.URI
 
 /**
  * Against the real Companion of this repository. Build it with `cargo build --manifest-path Companion/Cargo.toml` and
@@ -22,38 +20,19 @@ import java.net.URI
 class CompanionTest {
     @get:Rule val temporary = TemporaryFolder()
     private val folder by lazy { temporary.newFolder("shared") }
-    private lateinit var process: Process
-    private var port = 0
-    private var window = 0
-    private val token = "K7JK-8BAZ-577T"
+    private lateinit var pc: RealCompanion
+    private val token get() = pc.token
 
     @Before fun start() {
-        val program = System.getenv("NX_COMPANION").orEmpty()
-        assumeTrue("NX_COMPANION isn't set", program.isNotEmpty())
-        val ready = File(temporary.root, "ready")
-        val home = temporary.newFolder("home")
-        process = ProcessBuilder(
-            program, "--root", folder.path, "--bind", "127.0.0.1", "--port", "0", "--ui-port", "0", "--token", token,
-            "--ready-file", ready.path, "--no-browser", "--usb",
-        ).redirectErrorStream(true).redirectOutput(File(temporary.root, "log")).apply { environment()["HOME"] = home.path }.start()
-        val until = System.currentTimeMillis() + 10_000
-        while (!ready.exists() || !ready.readText().endsWith("\n")) {
-            assertTrue(File(temporary.root, "log").readText(), process.isAlive && System.currentTimeMillis() < until)
-            Thread.sleep(20)
-        }
-        val said = ready.readLines().associate { it.substringBefore('=') to it.substringAfter('=').toInt() }
-        port = said.getValue("PORT")
-        window = said["UI_PORT"] ?: 0
+        pc = RealCompanion.start("NX_COMPANION", temporary.root, folder)
     }
 
     @After fun stop() {
-        if (::process.isInitialized) process.destroyForcibly().waitFor()
+        if (::pc.isInitialized) pc.close()
     }
 
-    private val address get() = "https://127.0.0.1:$port"
-    private val fingerprint by lazy {
-        assertThrows(UntrustedServer::class.java) { CompanionBackend(address, DavLogin.Token(token), null).use { it.list("/") } }.fingerprint
-    }
+    private val address get() = pc.address
+    private val fingerprint get() = pc.fingerprint
 
     private fun companion(login: DavLogin = DavLogin.Token(token)) = CompanionBackend(address, login, fingerprint, "MSI")
 
@@ -112,17 +91,6 @@ class CompanionTest {
         assertEquals(emptyList<String>(), folder.list()!!.toList())
     }
 
-    private fun window(method: String, path: String, cookie: String?, body: String? = null): HttpURLConnection =
-        (URI("http://127.0.0.1:$window$path").toURL().openConnection() as HttpURLConnection).apply {
-            requestMethod = method
-            if (cookie != null) setRequestProperty("Cookie", cookie)
-            if (body != null) {
-                doOutput = true
-                setRequestProperty("Content-Type", "application/json")
-                outputStream.use { it.write(body.toByteArray()) }
-            }
-        }
-
     @Test fun pairsWithTheSameCodeOnBothSides() {
         val pairing = Pairing.new()
         companion().use {
@@ -132,12 +100,9 @@ class CompanionTest {
             assertNull(asked.grant)
             assertEquals(PairState.UNKNOWN, it.pairingState(Pairing.new(), "phone-1", "x", "1").state)
         }
-        // Someone presses Approve in Companion's window.
-        val cookie = window("GET", "/app/", null).getHeaderField("Set-Cookie").substringBefore(';')
-        val shown = window("GET", "/_nx_ui/trust", cookie).inputStream.use { String(it.readBytes()) }
+        val shown = pc.window("GET", "/_nx_ui/trust").text
         assertTrue(shown, "Joe’s Pixel" in shown && pairing.code(fingerprint) in shown)
-        val approved = window("POST", "/_nx_ui/trust", cookie, """{"action":"approve","pairing_id":"${pairing.id}"}""").responseCode
-        assumeTrue("Off Windows, Companion can't keep keys, so it approves nobody", approved == 200)
+        assumeTrue("Off Windows, Companion can't keep keys, so it approves nobody", pc.approve(pairing))
         val answer = companion().use { it.pairingState(pairing, "phone-1", "x", "1") }
         assertEquals(PairState.APPROVED, answer.state)
         File(folder, "x").writeText("1")

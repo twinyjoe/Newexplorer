@@ -1,4 +1,5 @@
 <resources>
     <string name="app_name">NewExplorer</string>
     <string name="channel_operations">Copying and moving</string>
+    <string name="channel_pc">Opening this phone on a PC</string>
 </resources>

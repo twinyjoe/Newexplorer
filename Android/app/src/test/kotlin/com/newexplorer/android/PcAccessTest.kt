@@ -1,0 +1,163 @@
+package com.newexplorer.android
+
+import android.app.AppOpsManager
+import android.app.NotificationManager
+import android.content.ContentProvider
+import android.content.ContentValues
+import android.database.Cursor
+import android.database.MatrixCursor
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.net.Uri
+import android.os.Environment
+
+import com.newexplorer.core.RealCompanion
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.io.File
+
+/** From the PC's code to the phone's files in Companion's window, with Companion's own program as the PC. */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [34], qualifiers = "w411dp-h891dp-xxhdpi", application = TestApp::class)
+class PcAccessTest {
+    @get:Rule val temporary = TemporaryFolder()
+    private lateinit var pc: RealCompanion
+
+    @Suppress("DEPRECATION")
+    @Before fun files() {
+        org.robolectric.shadows.ShadowEnvironment.addExternalDir("shared")
+        shadowOf(app.getSystemService(AppOpsManager::class.java))
+            .setMode("android:manage_external_storage", android.os.Process.myUid(), app.packageName, AppOpsManager.MODE_ALLOWED)
+        val storage = Environment.getExternalStorageDirectory()
+        File(storage, "Download").mkdirs()
+        File(storage, "Download/ticket.txt").writeText("Seat 12")
+        val photo = File(storage, "DCIM/Camera/beach.jpg").apply { parentFile!!.mkdirs() }
+        photo.outputStream().use { Bitmap.createBitmap(1200, 800, Bitmap.Config.ARGB_8888).compress(Bitmap.CompressFormat.JPEG, 90, it) }
+        Gallery.photo = photo
+        Robolectric.setupContentProvider(Gallery::class.java, "media")
+    }
+
+    /** Android's list of photos, with one in it. */
+    class Gallery : ContentProvider() {
+        override fun onCreate() = true
+        override fun query(uri: Uri, columns: Array<out String>?, where: String?, args: Array<out String>?, order: String?): Cursor {
+            val row = mapOf(
+                "_id" to 41L, "_display_name" to photo.name, "_data" to photo.path, "_size" to photo.length(), "date_modified" to 1_700_000_000L,
+                "media_type" to 1, "width" to 1200, "height" to 800, "duration" to 0L,
+            )
+            return MatrixCursor(columns!!).apply { addRow(columns.map { row.getValue(it) }) }
+        }
+
+        override fun getType(uri: Uri): String? = null
+        override fun insert(uri: Uri, values: ContentValues?): Uri? = null
+        override fun delete(uri: Uri, where: String?, args: Array<out String>?) = 0
+        override fun update(uri: Uri, values: ContentValues?, where: String?, args: Array<out String>?) = 0
+
+        companion object {
+            lateinit var photo: File
+        }
+    }
+
+    @After fun stop() {
+        app.servers.all.forEach { app.access.turn(it, false) }
+        if (::pc.isInitialized) pc.close()
+    }
+
+    private fun Screen<MainActivity>.pair(approve: Boolean) {
+        tap("Connections")
+        tap("Enter the PC’s address")
+        type("Address on Companion’s Home page", pc.address)
+        type("Password, such as K7JK-8BAZ-577T", pc.token)
+        tap("Connect")
+        tap("Trust")
+        if (approve) {
+            waitFor("Waiting for the PC")
+            val devices = Regex("\"pairing_id\":\"([^\"]+)\"").find(pc.window("GET", "/_nx_ui/trust").text)!!
+            assertEquals(200, pc.window("POST", "/_nx_ui/trust", mapOf("action" to "approve", "pairing_id" to devices.groupValues[1])).code)
+        }
+        waitFor("Off. The PC can’t open this phone.")
+    }
+
+    private fun status() = pc.window("GET", "/_nx_ui/status").json
+    private fun phone(method: String, path: String, body: ByteArray? = null) = pc.window(method, "/api/iphone/_nx_usb/$path", body)
+
+    private fun opens(program: String, approve: Boolean) {
+        val onPc = temporary.newFolder("pc")
+        pc = RealCompanion.start(program, temporary.root, onPc)
+        val screen = Screen(MainActivity::class.java)
+        screen.pair(approve)
+        assertFalse(status()["usb_state"] == "connected")
+        screen.picture("40-pc-off-$program")
+        screen.tap("Turn on")
+        screen.waitFor("can open this phone now")
+        screen.picture("41-pc-on-$program")
+        screen.until("the PC to see the phone") { status()["usb_state"] == "connected" }
+        val note = shadowOf(app.getSystemService(NotificationManager::class.java)).getNotification(PcService.NUMBER)
+        assertEquals("This phone can be opened on a PC", note.extras.getCharSequence("android.title").toString())
+
+        val roots = (phone("GET", "roots").json["roots"] as List<*>).map { (it as Map<*, *>)["title"] }
+        assertEquals(listOf("Internal storage", "Downloads", "App files", "Photos"), roots)
+        assertEquals("Seat 12", phone("GET", "files/download?root=internal&path=/Download/ticket.txt").text)
+        assertEquals(201, phone("PUT", "files/upload?root=app_files&path=/from-pc.txt&overwrite=1", "hello".toByteArray()).code)
+        assertEquals("hello", File(app.places.phone.root, "Download/from-pc.txt").readText())
+        val photos = phone("GET", "photos/items?album=pictures&offset=0&limit=120&kind=all&q=").json["items"] as List<*>
+        assertEquals("beach.jpg", (photos.single() as Map<*, *>)["name"])
+        val small = phone("GET", "photos/thumb?id=41&size=320").data
+        assertEquals(320, BitmapFactory.decodeByteArray(small, 0, small.size).width)
+        assertTrue((phone("GET", "photos/albums").json["albums"] as List<*>).any { (it as Map<*, *>)["title"] == "Camera" })
+
+        // Only what was ticked.
+        screen.tap("Photos and videos")
+        screen.until("the photos to go") { phone("GET", "photos/albums").code == 403 }
+        screen.tap("Photos and videos")
+
+        // The saved list keeps it, and turning it off ends it for the PC.
+        assertTrue(Servers(app, app.lock).all.single().opens)
+        screen.tap("Turn off")
+        screen.waitFor("Off. The PC can’t open this phone.")
+        screen.until("the PC to lose the phone") { phone("GET", "roots").code >= 400 }
+        assertTrue(app.access.on.isEmpty())
+    }
+
+    @Test fun opensOnThisCompanion() = opens("NX_COMPANION", approve = true)
+    @Test fun opensOnThePublishedCompanion() = opens("NX_COMPANION_71", approve = false)
+
+    @Test fun thePcCanEndIt() {
+        pc = RealCompanion.start("NX_COMPANION", temporary.root, temporary.newFolder("pc"))
+        val screen = Screen(MainActivity::class.java)
+        screen.pair(approve = true)
+        screen.tap("Turn on")
+        screen.waitFor("can open this phone now")
+        val id = Regex("\"pairing_id\":\"([^\"]+)\"").find(pc.window("GET", "/_nx_ui/trust").text)!!.groupValues[1]
+        fun press(action: String) = assertEquals(200, pc.window("POST", "/_nx_ui/trust", mapOf("action" to action, "pairing_id" to id)).code)
+        for (action in listOf("disconnect", "connect", "revoke")) {
+            press(action)
+            if (action == "connect") app.access.refresh(retry = true)
+            screen.waitFor(if (action == "connect") "can open this phone now" else "doesn’t let this phone in")
+        }
+        screen.picture("43-pc-refused")
+        screen.tap("Turn off")
+        screen.waitFor("Off. The PC can’t open this phone.")
+    }
+
+    @Test fun saysWhatIsMissing() {
+        val screen = Screen(MainActivity::class.java)
+        screen.tap("Connections")
+        screen.picture("42-connections")
+        screen.tap("Open this phone on a PC")
+        screen.waitFor("Add the PC first")
+    }
+}

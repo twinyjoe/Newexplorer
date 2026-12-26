@@ -82,8 +82,7 @@ class Work(private val app: App) {
         running = operation
         message = null
         // From here on Android keeps the app alive while it isn't on the screen.
-        val service = Intent(app, WorkService::class.java)
-        runCatching { app.startForegroundService(service) }
+        runCatching { app.startForegroundService(Intent(app, WorkService::class.java)) }
         watcher?.invoke()
         Thread({
             val said = try {
@@ -99,7 +98,7 @@ class Work(private val app: App) {
                 running = null
                 question = null
                 message = said
-                app.stopService(service)
+                WorkService.up?.finish()
                 changed?.invoke()
                 watcher?.invoke()
             }
@@ -163,10 +162,21 @@ class Work(private val app: App) {
 /** Shows the running operation as a notification, which also keeps it going while the app isn't on the screen. */
 class WorkService : Service() {
     private var awake: PowerManager.WakeLock? = null
+    private var latest = 0
 
     override fun onBind(intent: Intent?): IBinder? = null
 
+    /**
+     * Android ends the whole app when a service like this is stopped before it has shown its notification. A small copy is
+     * done sooner than that, so the service stops only itself, and only when no newer start is on its way.
+     */
+    fun finish() {
+        stopSelf(latest)
+    }
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        latest = startId
+        up = this
         val manager = getSystemService(NotificationManager::class.java)
         manager.createNotificationChannel(NotificationChannel(CHANNEL, getString(R.string.channel_operations), NotificationManager.IMPORTANCE_LOW))
         val first = notification()
@@ -181,7 +191,7 @@ class WorkService : Service() {
 
     private fun tick(manager: NotificationManager) {
         if (awake == null) return
-        if (app.work.running == null) return stopSelf()
+        if (app.work.running == null) return finish()
         manager.notify(1, notification())
         later(1000) { tick(manager) }
     }
@@ -202,12 +212,16 @@ class WorkService : Service() {
     }
 
     override fun onDestroy() {
+        up = null
         awake?.let { if (it.isHeld) it.release() }
         awake = null
         super.onDestroy()
     }
 
-    private companion object {
-        const val CHANNEL = "operations"
+    companion object {
+        private const val CHANNEL = "operations"
+        /** The service while it runs. */
+        var up: WorkService? = null
+            private set
     }
 }

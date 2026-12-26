@@ -58,7 +58,8 @@ data class Pairing(val id: String, val key: String) {
     }
 }
 
-enum class PairState { PENDING, APPROVED, REVOKED, UNKNOWN }
+/** [OLD] is Companion before Build 76: it asks nobody, keeps the phone's key at once, and gives no grant. */
+enum class PairState { PENDING, APPROVED, REVOKED, UNKNOWN, OLD }
 
 data class PairAnswer(val state: PairState, val code: String?, val grant: String?)
 
@@ -102,6 +103,7 @@ class CompanionBackend(
             .header("X-NX-Phone-Version", version)
             .post(ByteArray(0).toRequestBody()).build()
         send(request).use { response ->
+            if (response.code == 204) return PairAnswer(PairState.OLD, null, null)
             val body = runCatching { Json.obj(response.body!!.string()) }.getOrNull()
             val state = when (body?.get("state")) {
                 "pending" -> PairState.PENDING

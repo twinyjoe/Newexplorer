@@ -30,6 +30,7 @@ android {
             excludes += setOf("META-INF/versions/**", "META-INF/LICENSE*", "META-INF/NOTICE*", "META-INF/DEPENDENCIES", "META-INF/*.kotlin_module")
         }
     }
+    sourceSets["test"].kotlin.srcDir("../core/src/partners/kotlin")
     testOptions {
         unitTests {
             isIncludeAndroidResources = true
