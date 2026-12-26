@@ -168,7 +168,7 @@ class CompanionBackend(
         val request = request(url(from)).header("Destination", url(to).toString()).header("Overwrite", "T")
             .header("X-NX-Dest-Revision", revision).method("MOVE", null).build()
         send(request).use {
-            if (it.code == 409 || it.code == 412) throw ExplorerError("“${Paths.name(to)}” changed after you were asked, so it was kept.")
+            if (it.code == 409 || it.code == 412) throw ExplorerError("“${Paths.name(to)}” changed in the meantime, so it was kept.")
             if (!it.isSuccessful) fail(it, Paths.name(to))
         }
         return true

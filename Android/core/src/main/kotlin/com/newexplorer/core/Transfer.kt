@@ -106,6 +106,22 @@ class Transfer(
         return name
     }
 
+    /** Saves an edited file: [bytes] take the place of the file at [path] if that one is still at [revision]. */
+    fun save(bytes: ByteArray, to: Backend, path: String, revision: String) {
+        val memory = object : Backend {
+            override val title = "Editor"
+            override val identity = "memory"
+            override fun list(path: String) = emptyList<Entry>()
+            override fun stat(path: String) = Entry(Paths.name(path), path, false, bytes.size.toLong())
+            override fun open(path: String, offset: Long): InputStream = bytes.inputStream()
+            override fun write(path: String, input: InputStream, size: Long?, modified: Long?, meter: Meter) = null
+            override fun makeFolder(path: String) = Unit
+            override fun rename(from: String, to: String) = Unit
+            override fun delete(path: String, meter: Meter) = Unit
+        }
+        copy(Source(memory, memory.stat(path)), to, Paths.parent(path), path, revision, move = false)
+    }
+
     /** Two views of one place, such as two folders of the phone, name the same item differently. */
     private fun relative(from: Backend, to: Backend, path: String): String {
         if (from === to || from.absolute("/") == to.absolute("/")) return path
@@ -228,7 +244,7 @@ class Transfer(
             place()
             return
         }
-        val changed = "“${Paths.name(final)}” changed after you were asked, so it was kept."
+        val changed = "“${Paths.name(final)}” changed in the meantime, so it was kept."
         if (now != replaces) throw ExplorerError(changed)
         if (atOnce(replaces)) return
         val aside = Paths.child(Paths.parent(final), Names.PREFIX + "old-" + Journal.newId())

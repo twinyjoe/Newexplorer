@@ -13,10 +13,12 @@ import net.schmizz.sshj.sftp.SFTPException
 import net.schmizz.sshj.transport.verification.HostKeyVerifier
 import net.schmizz.sshj.userauth.UserAuthException
 import net.schmizz.sshj.userauth.password.PasswordUtils
+import org.bouncycastle.jce.provider.BouncyCastleProvider
 import java.io.IOException
 import java.io.InputStream
 import java.security.MessageDigest
 import java.security.PublicKey
+import java.security.Security
 import java.util.EnumSet
 
 /** @param privateKey an OpenSSH, PEM or PuTTY key as text. Null signs in with the password. */
@@ -181,6 +183,15 @@ class SftpBackend(private val login: SftpLogin, private val hostKey: String?, pr
     }
 
     companion object {
+        /**
+         * Android's own "BC" provider lacks what SSH needs. This one takes its name, at the end of the list, so everything
+         * else, TLS for one, stays with Android's.
+         */
+        fun prepare() {
+            Security.removeProvider(BouncyCastleProvider.PROVIDER_NAME)
+            Security.addProvider(BouncyCastleProvider())
+        }
+
         /** As `ssh-keygen -l` shows it. */
         fun fingerprint(key: PublicKey): String {
             val blob = Buffer.PlainBuffer().apply { KeyType.fromKey(key).putPubKeyIntoBuffer(key, this) }.compactData

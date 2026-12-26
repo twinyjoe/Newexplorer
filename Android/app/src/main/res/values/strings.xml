@@ -1,1 +1,4 @@
-<resources><string name="app_name">NewExplorer</string></resources>
+<resources>
+    <string name="app_name">NewExplorer</string>
+    <string name="channel_operations">Copying and moving</string>
+</resources>

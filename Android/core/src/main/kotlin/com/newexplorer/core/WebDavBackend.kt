@@ -245,8 +245,13 @@ open class WebDavBackend(
         }
     }
 
+    /** An address as the app needs it: complete, and without a password in it. */
+    data class Address(val text: String, val host: String, val isHttps: Boolean)
+
     companion object {
-        fun parse(address: String): HttpUrl {
+        fun address(typed: String): Address = parse(typed).let { Address(it.toString(), it.host, it.isHttps) }
+
+        internal fun parse(address: String): HttpUrl {
             val text = address.trim().let { if ("://" in it) it else "https://$it" }
             val url = text.toHttpUrlOrNull() ?: throw ExplorerError("This address isn’t complete.")
             return url.newBuilder().query(null).fragment(null).username("").password("").apply {

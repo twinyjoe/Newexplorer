@@ -1,0 +1,4 @@
+<!-- WebDAV servers at home often have no HTTPS. The app says so before it connects to one. Companion always uses HTTPS. -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true"/>
+</network-security-config>

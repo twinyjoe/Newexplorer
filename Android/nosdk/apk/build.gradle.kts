@@ -82,7 +82,7 @@ val linkResources by tasks.registering(Exec::class) {
         "aapt2", "link", "-I", out.file("res/framework-res.apk").get().asFile.path,
         "--manifest", manifest.get().asFile.path,
         "--java", out.dir("generated/r").get().asFile.path,
-        "--min-sdk-version", "26", "--target-sdk-version", "35",
+        "--min-sdk-version", "26", "--target-sdk-version", "34",
         "--version-code", versions.getValue("versionCode"), "--version-name", versions.getValue("versionName"),
         "-o", out.file("res/resources.apk").get().asFile.path,
         out.file("res/compiled.zip").get().asFile.path,
@@ -108,8 +108,16 @@ val testConfig by tasks.registering {
         )
     }
 }
+val testFrameworkFolder by tasks.registering(Sync::class) {
+    from(framework)
+    into(out.dir("framework"))
+}
 tasks.test {
-    dependsOn(testConfig)
+    dependsOn(testConfig, testFrameworkFolder)
+    // The tests use the framework that is here already, so Robolectric downloads nothing by itself.
+    systemProperty("robolectric.offline", "true")
+    systemProperty("robolectric.usePreinstrumentedJars", "false")
+    systemProperty("robolectric.dependency.dir", out.dir("framework").get().asFile.path)
     classpath += files(out.dir("testconfig"))
     maxHeapSize = "3g"
     systemProperty("nx.screens", out.dir("screens").get().asFile.path)

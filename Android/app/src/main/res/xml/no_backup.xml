@@ -1,0 +1,5 @@
+<!-- Saved passwords are locked with a key that never leaves the phone, so a backup of them would be of no use. -->
+<full-backup-content>
+    <exclude domain="sharedpref" path="servers.xml"/>
+    <exclude domain="file" path="."/>
+</full-backup-content>

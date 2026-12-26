@@ -1,0 +1,15 @@
+<!-- The iPhone app's colors (App/Seaglass.swift). context/ui-context.md says where each one is used. -->
+<resources>
+    <color name="accent">#0065DC</color>
+    <color name="on_accent">#FFFFFF</color>
+    <color name="canvas">#EDF2FA</color>
+    <color name="panel">#FFFFFF</color>
+    <color name="bar">#F6F9FD</color>
+    <color name="words">#111418</color>
+    <color name="quiet">#5F6672</color>
+    <color name="hairline">#1A000000</color>
+    <color name="pressed">#1F0065DC</color>
+    <color name="danger">#CC0017</color>
+    <color name="folder">#0A84C6</color>
+    <color name="icon_ground">#0E2233</color>
+</resources>

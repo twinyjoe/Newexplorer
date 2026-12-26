@@ -1,0 +1,22 @@
+<resources>
+    <style name="AppTheme.Base" parent="android:Theme.Material.Light.NoActionBar"/>
+
+    <style name="AppTheme" parent="AppTheme.Base">
+        <item name="android:colorPrimary">@color/accent</item>
+        <item name="android:colorAccent">@color/accent</item>
+        <item name="android:windowBackground">@color/canvas</item>
+        <item name="android:statusBarColor">@color/canvas</item>
+        <item name="android:navigationBarColor">@color/canvas</item>
+        <item name="android:windowLightStatusBar">@bool/light</item>
+        <item name="android:textColorPrimary">@color/words</item>
+        <item name="android:textColorSecondary">@color/quiet</item>
+        <item name="android:colorBackgroundFloating">@color/panel</item>
+        <item name="android:dialogCornerRadius">16dp</item>
+    </style>
+
+    <style name="AppTheme.Viewer">
+        <item name="android:windowBackground">@color/panel</item>
+        <item name="android:statusBarColor">@color/bar</item>
+        <item name="android:navigationBarColor">@color/bar</item>
+    </style>
+</resources>
