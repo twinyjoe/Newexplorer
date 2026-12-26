@@ -11,6 +11,7 @@ import com.newexplorer.core.CompanionBackend
 import com.newexplorer.core.DavLogin
 import com.newexplorer.core.ExplorerError
 import com.newexplorer.core.PairAnswer
+import com.newexplorer.core.Cable
 import com.newexplorer.core.PairState
 import com.newexplorer.core.Pairing
 import com.newexplorer.core.PairingLink
@@ -25,9 +26,14 @@ class Connections(private val screen: MainActivity, private val actions: Actions
     private val app = screen.app
 
     fun show(pane: Pane) = choices(screen, "Connections", app.servers.all.map { server ->
-        Choice(server.kind.icon, server.title, if (server.opens) "Can open this phone" else server.kind.title, hold = { menu(pane, server) }) { open(pane, server) }
+        Choice(server.kind.icon, server.title, about(server), hold = { menu(pane, server) }) { open(pane, server) }
     } + (if (app.servers.all.isEmpty()) emptyList() else listOf(null)) + adding(pane) + null +
         Choice(R.drawable.ic_phone, "Open this phone on a PC", "Its files and photos, in NewExplorer Companion") { access() })
+
+    private fun about(server: Server) = listOfNotNull(
+        "On the USB cable".takeIf { server.kind == Server.Kind.COMPANION && Cable.reaches(server.trust) },
+        "Can open this phone".takeIf { server.opens },
+    ).joinToString(". ").ifEmpty { server.kind.title }
 
     // MARK: The PC opens this phone
 

@@ -37,6 +37,7 @@ open class App : Application() {
         private set
     val work = Work(this)
     val access by lazy { PcAccess(this) }
+    val cable by lazy { UsbCable(this) }
     val thumbnails by lazy { Thumbnails(this) }
 
     /** Both panes live here, so turning the phone or a new look keeps their folders. */

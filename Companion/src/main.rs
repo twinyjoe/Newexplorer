@@ -47,6 +47,10 @@ mod tuning;
 mod preview_spool;
 mod usb_bridge;
 mod usbmux;
+#[cfg(target_os = "linux")]
+mod cable;
+#[cfg(target_os = "linux")]
+mod cable_usb;
 mod windows_tray;
 #[cfg(windows)]
 mod desktop_window;
@@ -152,6 +156,8 @@ fn main() {
     let mut no_usb = false;
     let mut explicit_cli = false;
     let mut loopback_host: Option<String> = None;
+    #[cfg(target_os = "linux")]
+    let mut cable_loopback: Option<u16> = None;
     let mut loopback_iphone_port: u16 = DEFAULT_IPHONE_USB_PORT;
     let mut loopback_reverse_port: u16 = DEFAULT_REVERSE_USB_PORT;
     let mut after_update_pid: Option<u32> = None;
@@ -167,6 +173,12 @@ fn main() {
             "-v" | "--version" => {
                 println!("newexplorer-companion {COMPANION_VERSION}");
                 return;
+            }
+            // For automated tests: an Android phone's USB cable is this port of the loopback.
+            #[cfg(target_os = "linux")]
+            "--cable-loopback" => {
+                i += 1;
+                cable_loopback = args.get(i).and_then(|p| p.parse().ok());
             }
             #[cfg(target_os = "linux")]
             "--quit" => {
@@ -522,6 +534,22 @@ fn main() {
     } else {
         None
     };
+
+    #[cfg(target_os = "linux")]
+    if let Some(bridge) = usb_bridge.as_ref().filter(|_| tls.is_some()) {
+        let cable = cable::CableConfig {
+            hostname: hostname.clone(),
+            fingerprint: lan_fingerprint.clone(),
+            server: local_dav_connect,
+            tunnels: phone_tunnels.clone(),
+            memory: gui_tray_mode.then(|| AppConfig::default_config_path().with_file_name("cable-phones")),
+        };
+        match cable_loopback {
+            Some(port) => cable::watch_loopback(port, cable, bridge.shutdown_handle()),
+            None if gui_tray_mode => cable_usb::watch(cable, bridge.shutdown_handle()),
+            None => {}
+        }
+    }
 
     println!("NewExplorer Companion v{COMPANION_VERSION}");
     println!("  Host:   {hostname}");

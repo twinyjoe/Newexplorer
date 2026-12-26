@@ -115,6 +115,8 @@ open class WebDavBackend(
         .retryOnConnectionFailure(true)
         .apply {
             if (tls != null) {
+                // Over the USB cable while this PC is on it.
+                if (pin != null) socketFactory(Cable.sockets(pin))
                 sslSocketFactory(tls.socketFactory, tls)
                 hostnameVerifier(tls.hostnames)
             }
@@ -135,7 +137,14 @@ open class WebDavBackend(
         if (authorization != null) header("Authorization", authorization)
     }
 
+    @Volatile private var turn = Cable.turn
+
     protected fun send(request: Request): Response = try {
+        val now = Cable.turn
+        if (now != turn) {
+            turn = now
+            client.connectionPool.evictAll()
+        }
         client.newCall(request).execute()
     } catch (e: IOException) {
         tls?.refused?.let { throw it }

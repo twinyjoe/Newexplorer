@@ -12,7 +12,7 @@ import javax.net.ssl.SSLSocket
 
 /**
  * Lets a paired PC reach this phone. The phone calls the PC and leaves a few connections there, only to the certificate that
- * was saved for it. When someone opens the phone on the PC, the PC uses one of them for one request. Nothing listens here.
+ * was saved for it. They go over the USB cable while that PC is on it ([Cable]), and over the network otherwise. When someone opens the phone on the PC, the PC uses one of them for one request. Nothing listens here.
  * The other side is `Companion/src/phone_tunnel.rs`, and the iPhone's own is `App/PhoneWiFiLink.swift`.
  *
  * @param secret the grant of the pairing, or the PC's password for Companion before Build 76
@@ -50,6 +50,8 @@ class PhoneLink(
     private val threads = Executors.newCachedThreadPool { Thread(it, "pc-link").apply { isDaemon = true } }
     private val sockets = HashSet<Socket>()
     private val gate = Object()
+    /** The connections that wait at the PC and carry nothing. */
+    private val idle = HashSet<Socket>()
     private var waiting = 0
     private var serving = 0
     private var failures = 0
@@ -75,6 +77,13 @@ class PhoneLink(
         failures = 0
         round++
         gate.notifyAll()
+    }
+
+    /** A cable came or went: the waiting connections are made again on the new way. A copy that runs stays on its own. */
+    fun move() {
+        val old = synchronized(gate) { idle.toList() }
+        retry()
+        old.forEach { runCatching { it.close() } }
     }
 
     /** Ends the connections and every copy on them. */
@@ -109,6 +118,7 @@ class PhoneLink(
     private fun lane(number: Int) {
         while (synchronized(gate) { !over }) {
             if (number >= STANDING) rest(Long.MAX_VALUE) { inUse() }
+            val before = synchronized(gate) { round }
             val problem = try {
                 once()
                 continue
@@ -126,9 +136,11 @@ class PhoneLink(
                 is ExplorerError -> problem.message!!
                 else -> "The PC can’t be reached. It has to be on, on the same Wi-Fi, with “Share over Wi-Fi” on in NewExplorer Companion."
             }
+            // It ended because the way changed, so the new one is tried at once.
+            if (synchronized(gate) { round != before }) continue
             lost(State.Waiting(why))
-            val before = synchronized(gate) { opened }
-            rest(if (number == 0) wait else Long.MAX_VALUE) { opened != before }
+            val calls = synchronized(gate) { opened }
+            rest(if (number == 0) wait else Long.MAX_VALUE) { opened != calls }
         }
     }
 
@@ -157,7 +169,7 @@ class PhoneLink(
     /** One connection: opened, left at the PC, and given to a request when the PC wants one. */
     private fun once() {
         val tls = PinnedTls(host, fingerprint)
-        val plain = Socket()
+        val plain = Cable.socket(fingerprint)
         var socket: Socket = plain
         var handed = false
         keep(plain)
@@ -183,6 +195,7 @@ class PhoneLink(
                 failures = 0
                 opened++
                 waiting++
+                idle += plain
                 gate.notifyAll()
             }
             tell(State.Ready)
@@ -195,6 +208,7 @@ class PhoneLink(
             } finally {
                 synchronized(gate) {
                     waiting--
+                    idle -= plain
                     lastOpen = System.nanoTime()
                 }
             }

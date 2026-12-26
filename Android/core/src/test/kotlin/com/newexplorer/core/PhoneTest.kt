@@ -220,42 +220,49 @@ class PhoneServerTest {
 /** The whole way: Companion's own window opens the phone through the connection that the phone left there. */
 abstract class PhoneRules(private val program: String) {
     @get:Rule val temporary = TemporaryFolder()
-    private lateinit var pc: RealCompanion
+    protected lateinit var pc: RealCompanion
     protected val onPc by lazy { temporary.newFolder("pc") }
     protected val onPhone by lazy { temporary.newFolder("phone") }
-    private val gallery by lazy { temporary.newFolder("gallery") }
-    private val pairing = Pairing.new()
-    private var link: PhoneLink? = null
+    protected val gallery by lazy { temporary.newFolder("gallery") }
+    protected val pairing = Pairing.new()
+    protected var link: PhoneLink? = null
     protected val states = CopyOnWriteArrayList<PhoneLink.State>()
     private val using = CopyOnWriteArrayList<Boolean>()
     protected var old = false
+    /** What this phone has for the PC once it is paired. */
+    protected var grant = ""
 
     @Before fun start() {
-        pc = RealCompanion.start(program, temporary.root, onPc)
+        pc = begin()
         File(gallery, "1.jpg").writeBytes(bytes(50_000))
         File(gallery, "2.heic").writeBytes(bytes(9_000))
         File(gallery, "3.mp4").writeBytes(bytes(900_000))
     }
 
-    @After fun stop() {
+    /** Another way to the PC than its address on the network. */
+    protected open val way = "Wi-Fi"
+    protected open val address get() = pc.address
+    protected open fun begin() = RealCompanion.start(program, temporary.root, onPc)
+
+    @After open fun stop() {
         link?.close()
         if (::pc.isInitialized) pc.close()
     }
 
     private fun link(key: String = pairing.key): PhoneLink {
-        val offer = CompanionBackend(pc.address, DavLogin.Token(pc.token), pc.fingerprint).use { it.offer(pairing, "phone-1", "Joe’s Pixel", "0.1.83") }
+        val offer = CompanionBackend(address, DavLogin.Token(pc.token), pc.fingerprint).use { it.offer(pairing, "phone-1", "Joe’s Pixel", "0.1.83") }
         old = offer.state == PairState.OLD
-        val secret = if (old) pc.token else {
+        grant = if (old) pc.token else {
             assumeTrue("Off Windows, Companion can't keep keys, so it approves nobody", pc.approve(pairing))
-            CompanionBackend(pc.address, DavLogin.Token(pc.token), pc.fingerprint).use { it.pairingState(pairing, "phone-1", "Joe’s Pixel", "0.1.83") }.grant!!
+            CompanionBackend(address, DavLogin.Token(pc.token), pc.fingerprint).use { it.pairingState(pairing, "phone-1", "Joe’s Pixel", "0.1.83") }.grant!!
         }
         val server = PhoneServer(key, "phone-1", "0.1.83", Journal(File(temporary.root, "journal")), { FakePhotos(gallery) }) {
             listOf(SharedPlace("app_files", LocalBackend(onPhone, "Downloads")), SharedPlace("internal", LocalBackend(onPhone, "Internal storage"), start = true))
         }
-        return PhoneLink(pc.address, pc.fingerprint, secret, if (old) key else null, "phone-1", "Joe’s Pixel", "0.1.83", server, working = { using += it }) { states += it }.start().also { link = it }
+        return PhoneLink(address, pc.fingerprint, grant, if (old) key else null, "phone-1", "Joe’s Pixel", "0.1.83", server, working = { using += it }) { states += it }.start().also { link = it }
     }
 
-    private fun until(what: String, seconds: Int = 15, done: () -> Boolean) {
+    protected fun until(what: String, seconds: Int = 15, done: () -> Boolean) {
         val end = System.currentTimeMillis() + seconds * 1000
         while (!done()) {
             assertTrue("$what\n${pc.log()}", System.currentTimeMillis() < end)
@@ -263,16 +270,16 @@ abstract class PhoneRules(private val program: String) {
         }
     }
 
-    private fun connected() {
+    protected fun connected() {
         link()
         until("The PC never saw the phone") { pc.window("GET", "/_nx_ui/status").json.let { it["usb_state"] == "connected" && it["pin_set"] == true && (old || it["browse_id"] != "" && it["browse_reachable"] == true) } }
     }
 
     private val browse get() = (pc.window("GET", "/_nx_ui/status").json["browse_id"] as? String)?.let { mapOf("X-NX-Browse" to it) }.orEmpty()
-    private fun phone(method: String, path: String, body: ByteArray? = null) = pc.window(method, "/api/iphone/_nx_usb/$path", body, browse)
-    private fun rows(path: String = "/") = (phone("GET", "files/list?root=internal&path=${q(path)}").json["entries"] as List<*>).map { it as Map<*, *> }
+    protected fun phone(method: String, path: String, body: ByteArray? = null) = pc.window(method, "/api/iphone/_nx_usb/$path", body, browse)
+    protected fun rows(path: String = "/") = (phone("GET", "files/list?root=internal&path=${q(path)}").json["entries"] as List<*>).map { it as Map<*, *> }
 
-    private fun job(started: RealCompanion.Reply, answer: String? = null): Map<*, *> {
+    protected fun job(started: RealCompanion.Reply, answer: String? = null): Map<*, *> {
         assertEquals(started.text, 200, started.code)
         val id = started.json["id"] ?: started.json["job"]
         var last: Map<*, *> = emptyMap<String, Any>()
@@ -291,7 +298,7 @@ abstract class PhoneRules(private val program: String) {
         File(onPhone, ".NX-put-1").writeText("half")
         connected()
         assertTrue(PhoneLink.State.Ready in states)
-        assertTrue(pc.window("GET", "/_nx_ui/status").json["usb_detail"].toString().contains("Joe’s Pixel over Wi-Fi"))
+        assertTrue(pc.window("GET", "/_nx_ui/status").json["usb_detail"].toString().contains("Joe’s Pixel over $way"))
         val roots = (phone("GET", "roots").json["roots"] as List<*>).map { (it as Map<*, *>)["title"] }
         assertEquals(listOf("Downloads", "Internal storage", "Photos"), roots)
         assertEquals(listOf("DCIM"), rows().map { it["name"] })

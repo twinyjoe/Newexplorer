@@ -12,6 +12,7 @@ import android.net.Network
 import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
+import com.newexplorer.core.Cable
 import com.newexplorer.core.PhoneLink
 import com.newexplorer.core.PhoneServer
 import com.newexplorer.core.SharedPlace
@@ -45,7 +46,7 @@ class PcAccess(private val app: App) {
         if (now?.opens != true) return "Off. The PC can’t open this phone."
         held[server.id]?.let { return it }
         return when (val state = running[server.id]?.link?.state) {
-            PhoneLink.State.Ready -> "On. “${now.name}” can open this phone now."
+            PhoneLink.State.Ready -> "On. “${now.name}” can open this phone now, over ${if (Cable.reaches(now.trust)) "the USB cable" else "Wi-Fi"}."
             is PhoneLink.State.Waiting -> state.why
             else -> "Connecting to “${now.name}”…"
         }
@@ -78,6 +79,14 @@ class PcAccess(private val app: App) {
         }
         service(wanted.isNotEmpty())
         watcher?.invoke()
+    }
+
+    /** The USB cable came or went. */
+    fun moved() {
+        running.values.toList().forEach { now -> background.execute { now.link.move() } }
+        // A PC that couldn't be reached over Wi-Fi may be on the cable.
+        if (held.isNotEmpty()) refresh(retry = true) else watcher?.invoke()
+        notice()
     }
 
     private fun start(server: Server) {

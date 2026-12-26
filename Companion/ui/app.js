@@ -362,9 +362,9 @@ function displayConn(state, was) {
   chip.classList.toggle("chip-off", offLike(state)); chip.classList.toggle("chip-warn", warn);
   pill.classList.toggle("pill-off", offLike(state)); pill.classList.toggle("pill-warn", warn);
   ws.classList.toggle("conn-off", offLike(state)); ws.classList.toggle("conn-warn", warn);
-  swapText(btnUsb.firstElementChild, state === "usb" ? "Switch to Wi-Fi" : "Switch to USB");
+  swapText(btnUsb.firstElementChild, state === "usb" || cableWanted() ? "Switch to Wi-Fi" : "Switch to USB");
   swapText(btnDisc.firstElementChild, offLike(state) || state === "lock" ? "Connect" : "Disconnect");
-  btnUsb.disabled = !(state === "wifi" || state === "usb");
+  btnUsb.disabled = !(state === "wifi" || state === "usb") && !cableReady();
   btnDisc.disabled = offLike(state) || state === "warn";
   devNote.textContent = state === "share" ? SHARE_NOTE : state === "off" ? "Open NewExplorer on your iPhone, then connect it with a cable or over Wi-Fi." : state === "lock" ? "Enter the PIN to see your photos and files here, or trust this PC on the iPhone and no PIN is needed." : state === "warn" ? "The iPhone stopped answering. Waiting for it to come back." : DEV_NOTE;
   const showPin = state === "lock";
@@ -373,7 +373,30 @@ function displayConn(state, was) {
   const dev = $(".device", devCard);
   if ((state === "wifi" || state === "usb") && was !== state) { dev.classList.remove("bounce", "ring"); dev.offsetWidth; dev.classList.add("bounce", "ring"); }
 }
+// An Android phone on a USB cable, which only the Companion for Linux can use. Without `cable` in the status nothing changes.
+const cableReady = () => !!(ST && ST.cable && ST.cable.stage !== "unplugged");
+const cableWanted = () => !!(ST && ST.cable && (ST.cable.stage === "on" || ST.cable.stage === "asking"));
+let cableSeen = "";
+function cableChanged() {
+  const c = ST && ST.cable;
+  if (!c) return;
+  btnUsb.disabled = !(conn === "wifi" || conn === "usb") && !cableReady();
+  const now = c.stage + c.note;
+  if (now === cableSeen) return;
+  const before = cableSeen; cableSeen = now;
+  swapText(btnUsb.firstElementChild, conn === "usb" || cableWanted() ? "Switch to Wi-Fi" : "Switch to USB");
+  if (c.stage === "failed") toast("error", c.note);
+  else if (c.stage === "asking" && !before.startsWith("on")) toast("ok", `Look at ${c.phone || "your phone"}: unlock it and let NewExplorer use the cable.`);
+  else if (c.stage === "on") toast("ok", "The USB cable is ready.");
+}
+async function chooseCable() {
+  const c = ST.cable, on = !cableWanted();
+  if (c.stage === "unplugged") { toast("warn", "Plug the phone into this PC with a USB cable first."); return; }
+  try { await api("/_nx_ui/cable", { method: "POST", json: { use: on } }); if (!on) toast("ok", "The phone uses Wi-Fi again."); }
+  catch (e) { fail(e, "Couldn't change the connection"); }
+}
 btnUsb.addEventListener("click", () => {
+  if (ST && ST.cable) { chooseCable(); return; }
   toast("warn", conn === "usb" ? "To use Wi-Fi, unplug the cable and choose Wi-Fi in NewExplorer on your iPhone." : "To use USB, plug the iPhone into this PC and choose USB in NewExplorer on your iPhone.");
 });
 btnDisc.addEventListener("click", async () => {
@@ -423,7 +446,7 @@ function phoneStateChanged(was, now) {
   if (ok(was) && !ok(now)) resetPhone();
   if (ok(now) && !ok(was)) { phoneReady(); }
 }
-function linkOf(st) { return st.link === "usb" ? "usb" : "wifi"; }
+function linkOf(st) { return st.link === "usb" || (st.cable && st.cable.used) ? "usb" : "wifi"; }
 let statusSeq = 0, resumeRead = false, deniedBrowse = null;
 let verifyAfter = 0, verifyDelay = 1500;
 let needsReadiness = false, pausedNavigation = null;
@@ -465,6 +488,7 @@ async function pollStatus() {
   }
   if (seq !== statusSeq) return;
   const first = !ST; const prev = ST; ST = st;
+  cableChanged();
   const changed = prev && (prev.browse_id !== st.browse_id || prev.device_serial !== st.device_serial || prev.shared_root !== st.shared_root);
   // The engine may still report the same rejected PIN until it is replaced.
   if (changed && st.browse_id && st.browse_id !== deniedBrowse) deniedBrowse = null;

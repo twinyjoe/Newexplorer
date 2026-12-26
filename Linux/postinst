@@ -1,0 +1,8 @@
+#!/bin/sh
+# A phone that is plugged in already gets the new rule too.
+set -e
+if [ "$1" = configure ] && [ -d /run/udev ]; then
+    udevadm control --reload || true
+    udevadm trigger --subsystem-match=usb --action=change || true
+fi
+exit 0

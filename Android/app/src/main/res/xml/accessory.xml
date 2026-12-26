@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- NewExplorer Companion on a PC, as it names itself in Companion/src/cable_usb.rs. -->
+<resources>
+    <usb-accessory manufacturer="NewExplorer" model="Companion" version="1"/>
+</resources>

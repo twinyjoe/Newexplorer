@@ -1,0 +1,9 @@
+# Lets the person who sits at this PC use a phone's USB cable in NewExplorer Companion. Android phones show up with their
+# files (MTP, PTP) or with debugging, and as an accessory of Google's once the phone agreed. 73-seat-late.rules acts on the tag.
+ACTION=="remove", GOTO="newexplorer_end"
+SUBSYSTEM!="usb", GOTO="newexplorer_end"
+ENV{DEVTYPE}!="usb_device", GOTO="newexplorer_end"
+ATTR{idVendor}=="05ac", GOTO="newexplorer_end"
+ATTR{idVendor}=="18d1", ATTR{idProduct}=="2d0[0-5]", TAG+="uaccess"
+ENV{ID_USB_INTERFACES}=="*:060101:*|*:ffff00:*|*:ff4201:*", TAG+="uaccess"
+LABEL="newexplorer_end"

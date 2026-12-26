@@ -55,6 +55,8 @@ pub struct PhoneInfo {
     /// The iPhone's key for this PC ("Trust this PC", build 58), from `X-NX-Phone-Key`. The PC
     /// sends it to the iPhone in place of the pairing PIN.
     pub key: Option<String>,
+    /// It came through an Android phone's USB cable (`cable.rs`) instead of the network.
+    pub cable: bool,
 }
 
 /// A key as the iPhone sends it: 32 to 128 letters, digits, `-` or `_`.
@@ -69,6 +71,7 @@ type Reply = SyncSender<Option<TcpStream>>;
 struct Waiting {
     tunnel: u64,
     phone: String,
+    cable: bool,
     ask: SyncSender<Reply>,
 }
 
@@ -77,6 +80,8 @@ struct Phone {
     version: String,
     idle: usize,
     busy: usize,
+    /// How many of its connections, waiting or busy, came through a USB cable.
+    cable: usize,
     last_seen: Instant,
 }
 
@@ -119,6 +124,8 @@ pub struct PhoneTunnels {
     usb_session: Mutex<Option<UsbSession>>,
     /// Build 76 review (B76-03): the iPhone whose PIN the Companion window was unlocked with over the cable.
     usb_unlocked: Mutex<Option<String>>,
+    /// The local ports that an Android phone's USB cable is joined to the server with (`cable.rs`).
+    cable_ports: Mutex<std::collections::HashSet<u16>>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -139,6 +146,8 @@ pub struct PresentPhone {
     pub id: String,
     pub name: String,
     pub version: String,
+    /// It is reached through a USB cable now.
+    pub cable: bool,
 }
 
 impl PhoneTunnels {
@@ -398,6 +407,17 @@ impl PhoneTunnels {
         }
     }
 
+    /// Notes a connection that the USB cable of an Android phone made to the server, or its end.
+    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+    pub fn cable_port(&self, port: u16, open: bool) {
+        let mut ports = self.cable_ports.lock().unwrap_or_else(|p| p.into_inner());
+        if open { ports.insert(port); } else { ports.remove(&port); }
+    }
+
+    pub fn is_cable_port(&self, port: u16) -> bool {
+        self.cable_ports.lock().unwrap_or_else(|p| p.into_inner()).contains(&port)
+    }
+
     /// Notes an accepted request from another device on the network.
     pub fn visited(&self, ip: IpAddr) {
         let mut visitors = self.visitors.lock().unwrap_or_else(|p| p.into_inner());
@@ -425,7 +445,7 @@ impl PhoneTunnels {
             .iter()
             .filter(|(_, p)| p.idle > 0 || p.busy > 0 || p.last_seen.elapsed() < PRESENT_GRACE)
             .max_by_key(|(_, p)| p.last_seen)
-            .map(|(id, p)| PresentPhone { id: id.clone(), name: p.name.clone(), version: p.version.clone() })
+            .map(|(id, p)| PresentPhone { id: id.clone(), name: p.name.clone(), version: p.version.clone(), cable: p.cable > 0 })
     }
 
     /// How many iPhones are connected over Wi-Fi.
@@ -485,7 +505,9 @@ impl PhoneTunnels {
                 let mut inner = self.inner.lock().unwrap_or_else(|p| p.into_inner());
                 let index = loop {
                     let pick = match only {
-                        Some(id) => inner.waiting.iter().rposition(|w| w.phone == id),
+                        // One through the cable first, when the phone has both.
+                        Some(id) => inner.waiting.iter().rposition(|w| w.phone == id && w.cable)
+                            .or_else(|| inner.waiting.iter().rposition(|w| w.phone == id)),
                         None => inner.waiting.len().checked_sub(1),
                     };
                     if let Some(index) = pick {
@@ -577,6 +599,7 @@ impl PhoneTunnels {
             version: String::new(),
             idle: 0,
             busy: 0,
+            cable: 0,
             last_seen: Instant::now(),
         });
         if entry.idle >= MAX_IDLE_PER_PHONE {
@@ -585,14 +608,25 @@ impl PhoneTunnels {
         entry.name = phone.name.clone();
         entry.version = phone.version.clone();
         entry.idle += 1;
+        entry.cable += phone.cable as usize;
         entry.last_seen = Instant::now();
         inner.next_tunnel += 1;
         let tunnel = inner.next_tunnel;
         let (ask_tx, ask_rx) = mpsc::sync_channel(1);
-        inner.waiting.push(Waiting { tunnel, phone: phone.id.clone(), ask: ask_tx });
+        inner.waiting.push(Waiting { tunnel, phone: phone.id.clone(), cable: phone.cable, ask: ask_tx });
         drop(inner);
         self.arrived.notify_all();
         Some((tunnel, ask_rx))
+    }
+
+    /// A connection that came through a USB cable is over, however it ended.
+    fn cable_ended(&self, phone: &PhoneInfo) {
+        if phone.cable {
+            let mut inner = self.inner.lock().unwrap_or_else(|p| p.into_inner());
+            if let Some(p) = inner.phones.get_mut(&phone.id) {
+                p.cable = p.cable.saturating_sub(1);
+            }
+        }
     }
 
     /// A waiting connection's thread is ending without passing any bytes. If `open` took it in
@@ -655,7 +689,7 @@ pub fn phone_info(id: Option<&str>, name: Option<&str>, version: Option<&str>) -
     }
     let name = name.map(|n| clean(n, 80)).filter(|n| !n.is_empty()).unwrap_or_else(|| "iPhone".to_string());
     let version = version.map(|v| clean(v, 24)).unwrap_or_default();
-    Some(PhoneInfo { id, name, version, key: None })
+    Some(PhoneInfo { id, name, version, key: None, cable: false })
 }
 
 /// Keeps an accepted tunnel connection waiting until it's needed, then passes bytes through.
@@ -678,6 +712,7 @@ pub(crate) fn park(mut conn: Conn, tunnels: &PhoneTunnels, phone: &PhoneInfo) {
         }
     };
     let Some(reply) = reply else {
+        tunnels.cable_ended(phone);
         tunnels.dropped(tunnel, &phone.id);
         conn.finish();
         return;
@@ -702,6 +737,7 @@ pub(crate) fn park(mut conn: Conn, tunnels: &PhoneTunnels, phone: &PhoneInfo) {
         }
     }
     let was_cut = tunnels.untrack(tunnel);
+    tunnels.cable_ended(phone);
     tunnels.finished(&phone.id, !was_cut);
     conn.finish();
 }
@@ -959,7 +995,7 @@ mod tests {
     use super::*;
 
     fn phone(id: &str, name: &str) -> PhoneInfo {
-        PhoneInfo { id: id.into(), name: name.into(), version: "1.0.50".into(), key: None }
+        PhoneInfo { id: id.into(), name: name.into(), version: "1.0.50".into(), key: None, cable: false }
     }
 
     /// An iPhone stand-in: answers `G` by connecting to `server` and passing bytes through.

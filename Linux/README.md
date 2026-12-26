@@ -5,8 +5,10 @@ The same Companion as on Windows: the engine (`Companion/`) and its window (`Win
 ## Install
 
 ```
-sudo apt install ./newexplorer-companion_2.0.80+linux1_amd64.deb
+sudo apt install ./newexplorer-companion_2.0.80+linux2_amd64.deb
 ```
+
+A browser may save the file without `.deb`, and then `apt` refuses it. Give it that ending first.
 
 It is then in the menu as **NewExplorer Companion**. Closing the window leaves the engine running, so the phone can still connect. To end it, right-click the menu entry and pick **Stop the Companion**, or run `newexplorer-companion --quit`. There is no tray icon.
 
@@ -15,6 +17,12 @@ If the firewall is on, let the phone in once:
 ```
 sudo ufw allow "NewExplorer Companion"
 ```
+
+## The USB cable of an Android phone
+
+Plug the phone in, unlock it, and press **Switch to USB** on Home. The phone asks whether NewExplorer may open: agree there. Home then says **Connected · USB**. **Switch to Wi-Fi** ends it, and the phone shows its files to the PC's own file manager again. How it works is in `Android/context/specs/10-usb-cable.md`. The package brings a rule for udev, so that the person at the PC may use the cable.
+
+## Remove
 
 `sudo apt remove newexplorer-companion` takes it off. Settings and the keys of paired phones stay in `~/.config/newexplorer`.
 

@@ -56,14 +56,14 @@ class RealCompanion private constructor(private val process: Process, private va
         private const val TOKEN = "K7JK-8BAZ-577T"
 
         /** Starts the program named in the environment variable [variable], or skips the test. */
-        fun start(variable: String, folder: File, shared: File): RealCompanion {
+        fun start(variable: String, folder: File, shared: File, vararg more: String): RealCompanion {
             val program = System.getenv(variable).orEmpty()
             assumeTrue("$variable isn't set", program.isNotEmpty())
             val ready = File(folder, "ready")
             val log = File(folder, "log")
             val process = ProcessBuilder(
                 program, "--root", shared.path, "--bind", "127.0.0.1", "--port", "0", "--ui-port", "0", "--token", TOKEN,
-                "--ready-file", ready.path, "--no-browser", "--usb",
+                "--ready-file", ready.path, "--no-browser", "--usb", *more,
             ).redirectErrorStream(true).redirectOutput(log).apply { environment()["HOME"] = File(folder, "home").apply { mkdirs() }.path }.start()
             val until = System.currentTimeMillis() + 10_000
             while (!ready.exists() || !ready.readText().endsWith("\n")) {

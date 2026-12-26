@@ -11,6 +11,9 @@ import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Environment
 
+import android.hardware.usb.UsbAccessory
+import android.hardware.usb.UsbManager
+import com.newexplorer.core.FakeCable
 import com.newexplorer.core.RealCompanion
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -151,6 +154,47 @@ class PcAccessTest {
         screen.picture("43-pc-refused")
         screen.tap("Turn off")
         screen.waitFor("Off. The PC can’t open this phone.")
+    }
+
+    @Test fun usesTheCable() {
+        val cable = FakeCable { input, output -> main { app.cable.begin(input, output) {} } }
+        try {
+            pc = RealCompanion.start("NX_COMPANION", temporary.root, temporary.newFolder("pc"), "--cable-loopback", "${cable.port}")
+            val screen = Screen(MainActivity::class.java)
+            screen.pair(approve = true)
+            screen.tap("Turn on")
+            screen.waitFor("can open this phone now, over Wi-Fi.")
+            cable.plugIn()
+            screen.waitFor("can open this phone now, over the USB cable.")
+            screen.picture("44-pc-cable")
+            fun used() = (pc.window("GET", "/_nx_ui/status").json["cable"] as Map<*, *>)["used"] == true
+            screen.until("the PC to use the cable") { used() && phone("GET", "photos/albums").code == 200 }
+            cable.pullOut()
+            screen.waitFor("can open this phone now, over Wi-Fi.")
+            screen.until("Wi-Fi to take over") { !used() && phone("GET", "photos/albums").code == 200 }
+        } finally {
+            cable.close()
+        }
+    }
+
+    /** Android's own part: the PC shows up as an accessory, and the person is asked once. */
+    @Test fun takesOnlyThisPcFromAndroid() {
+        val manager = app.getSystemService(UsbManager::class.java)
+        fun accessory(maker: String) = UsbAccessory::class.java.declaredConstructors.first { it.parameterCount == 6 && it.parameterTypes[5] == String::class.java }
+            .apply { isAccessible = true }.newInstance(maker, "Companion", "", "1", "", "R5") as UsbAccessory
+        shadowOf(manager).setAttachedUsbAccessory(accessory("Someone"))
+        app.cable.look()
+        assertEquals(0, shadowOf(app).registeredReceivers.count { it.intentFilter.hasAction(UsbManager.ACTION_USB_ACCESSORY_DETACHED) })
+        val pc = accessory("NewExplorer")
+        shadowOf(manager).setAttachedUsbAccessory(pc)
+        repeat(2) { app.cable.look() }
+        assertEquals(1, shadowOf(app).registeredReceivers.count { it.intentFilter.hasAction(UsbManager.ACTION_USB_ACCESSORY_DETACHED) })
+        shadowOf(manager).grantPermission(pc)
+        // This accessory is an empty file, so the cable is over at once. That must not hurt the app.
+        app.cable.look()
+        Thread.sleep(1000)
+        shadowOf(android.os.Looper.getMainLooper()).idle()
+        assertEquals(null, app.cable.pc)
     }
 
     @Test fun saysWhatIsMissing() {

@@ -20,6 +20,7 @@ desktop-file-validate "$here/newexplorer-companion.desktop"
 install -Dm644 "$here/newexplorer-companion.desktop" "$tree/usr/share/applications/newexplorer-companion.desktop"
 install -Dm644 "$root/Windows/Desktop/icons/icon.png" "$tree/usr/share/icons/hicolor/256x256/apps/newexplorer-companion.png"
 install -Dm644 "$here/ufw-profile" "$tree/etc/ufw/applications.d/newexplorer-companion"
+install -Dm644 "$here/70-newexplorer-companion.rules" "$tree/usr/lib/udev/rules.d/70-newexplorer-companion.rules"
 mkdir -p "$tree/usr/share/doc/newexplorer-companion"
 { echo "NewExplorer Companion, https://github.com/amine-builds/Newexplorer"; echo "License: $(sed -n 's/^license = "\(.*\)"/\1/p' "$root/Companion/Cargo.toml")"
   echo; echo "It contains the font Inter:"; echo; cat "$root/Companion/ui/Inter-LICENSE.txt"; } > "$tree/usr/share/doc/newexplorer-companion/copyright"
@@ -46,6 +47,6 @@ Description: Two-pane file manager that opens your phone's files over Wi-Fi
  connection.
 CONTROL
 echo /etc/ufw/applications.d/newexplorer-companion > "$tree/DEBIAN/conffiles"
-install -m755 "$here/prerm" "$tree/DEBIAN/prerm"
+install -m755 "$here/prerm" "$here/postinst" "$tree/DEBIAN/"
 mkdir -p "$out"
 dpkg-deb --root-owner-group -Zxz --build "$tree" "$out/newexplorer-companion_${version}_amd64.deb"

@@ -850,7 +850,7 @@ fn usb_watcher_loop(
             match cfg.phone_tunnels.present_phone() {
                 Some(phone) => UsbStatusSnapshot {
                     state: "connected".to_string(),
-                    detail: format!("NewExplorer {} on {} over Wi-Fi", phone.version, phone.name),
+                    detail: format!("NewExplorer {} on {} over {}", phone.version, phone.name, if phone.cable { "USB" } else { "Wi-Fi" }),
                     device_id: None,
                     device_serial: None,
                     iphone_version: Some(phone.version),
@@ -1375,6 +1375,9 @@ fn handle_ui_connection(
                     .collect::<Vec<_>>()
                     .join(",")
             );
+            // An Android phone on a USB cable. Only where this Companion can use one.
+            #[cfg(target_os = "linux")]
+            let body = format!("{},\"cable\":{}}}", &body[..body.len() - 1], crate::cable::status(&cfg.phone_tunnels));
             write_resp(
                 &mut writer,
                 200,
@@ -1383,6 +1386,15 @@ fn handle_ui_connection(
                 body.as_bytes(),
                 &[("Cache-Control", "no-store")],
             )
+        }
+        #[cfg(target_os = "linux")]
+        ("POST", "/_nx_ui/cable") => {
+            let body = read_small_body(&mut reader, &head)?;
+            let Some(on) = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v["use"].as_bool()) else {
+                return write_resp(&mut writer, 400, "Bad Request", "text/plain", b"Bad request", &[]);
+            };
+            crate::cable::choose(on);
+            write_resp(&mut writer, 200, "OK", "application/json; charset=utf-8", b"{\"ok\":true}", &[])
         }
         ("GET", "/_nx_ui/browse-pc") => {
             let _ = read_small_body(&mut reader, &head);
@@ -5525,7 +5537,7 @@ mod answer_watch_tests {
         let tunnels = crate::phone_tunnel::PhoneTunnels::new();
         tunnels.use_trust_in_memory("AB:CD");
         let key = "k".repeat(43);
-        let pa = crate::phone_tunnel::PhoneInfo { id: "A".into(), name: "iPhone".into(), version: "2.0.76".into(), key: Some(key.clone()) };
+        let pa = crate::phone_tunnel::PhoneInfo { id: "A".into(), name: "iPhone".into(), version: "2.0.76".into(), key: Some(key.clone()), cable: false };
         let pid = "pair-a-000000000000000000000021";
         tunnels.offer_pairing(pid, &pa).unwrap();
         tunnels.change_trust("approve", pid).unwrap();
@@ -7165,7 +7177,7 @@ mod tests {
             for (owner, current, keep) in [("A", "B", false), ("B", "A", true), ("B", "B", true), ("A", "A", false)] {
                 let (cfg, st, ui, local, _phone) = ir_fixture();
                 let pair = "pair-a-000000000000000000000021";
-                let a = crate::phone_tunnel::PhoneInfo {id: "A".into(), name: "Phone".into(), version: "2.0.78".into(), key: Some("k".repeat(43))};
+                let a = crate::phone_tunnel::PhoneInfo {id: "A".into(), name: "Phone".into(), version: "2.0.78".into(), key: Some("k".repeat(43)), cable: false};
                 cfg.phone_tunnels.offer_pairing(pair, &a).unwrap();
                 cfg.phone_tunnels.change_trust("approve", pair).unwrap();
                 ui.pin.write().unwrap().as_mut().unwrap().phone = Some(owner.into());
@@ -7203,7 +7215,7 @@ mod tests {
         *ui.pin.write().unwrap() = None;
         let pair = "pair-a-000000000000000000000021";
         let a = crate::phone_tunnel::PhoneInfo {
-            id: "A".into(), name: "Phone".into(), version: "2.0.78".into(), key: Some("k".repeat(43)),
+            id: "A".into(), name: "Phone".into(), version: "2.0.78".into(), key: Some("k".repeat(43)), cable: false,
         };
         cfg.phone_tunnels.offer_pairing(pair, &a).unwrap();
         cfg.phone_tunnels.change_trust("approve", pair).unwrap();
@@ -7222,7 +7234,7 @@ mod tests {
             let (cfg, st, ui, _local, _phone) = ir_fixture();
             let pair = "pair-a-000000000000000000000021";
             let a = crate::phone_tunnel::PhoneInfo {
-                id: "A".into(), name: "Phone".into(), version: "2.0.78".into(), key: Some("k".repeat(43)),
+                id: "A".into(), name: "Phone".into(), version: "2.0.78".into(), key: Some("k".repeat(43)), cable: false,
             };
             cfg.phone_tunnels.offer_pairing(pair, &a).unwrap();
             cfg.phone_tunnels.change_trust("approve", pair).unwrap();
@@ -7256,7 +7268,7 @@ mod tests {
         let (cfg, st, ui, local, phone) = ir_fixture();
         let pair = "pair-a-000000000000000000000021";
         let a = crate::phone_tunnel::PhoneInfo {
-            id: "A".into(), name: "Phone".into(), version: "2.0.78".into(), key: Some("k".repeat(43))
+            id: "A".into(), name: "Phone".into(), version: "2.0.78".into(), key: Some("k".repeat(43)), cable: false
         };
         cfg.phone_tunnels.offer_pairing(pair, &a).unwrap();
         cfg.phone_tunnels.change_trust("approve", pair).unwrap();

@@ -589,6 +589,7 @@ fn handle_connection(
     #[cfg(test)]
     let peer = test_peer.map(Ok).unwrap_or(peer);
     let peer_ip = peer.map(|a| a.ip()).ok();
+    let peer_port = stream.peer_addr().map(|a| a.port()).unwrap_or(0);
     let from_loopback = peer_ip.map(|ip| ip.is_loopback()).unwrap_or(false);
 
     let conn = match &config.tls {
@@ -766,6 +767,10 @@ fn handle_connection(
             )
             .map(|mut i| {
                 i.key = phone_tunnel::clean_key(head.header("x-nx-phone-key"));
+                i
+            })
+            .map(|mut i| {
+                i.cable = from_loopback && config.phone_tunnels.is_cable_port(peer_port);
                 i
             });
             // Build 76 (NX076-09): an iPhone disconnected in the Companion window, or revoked here and
