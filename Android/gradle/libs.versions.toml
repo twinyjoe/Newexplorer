@@ -1,0 +1,41 @@
+[versions]
+agp = "8.13.0"
+kotlin = "2.2.21"
+okhttp = "4.12.0"
+smbj = "0.14.0"
+sshj = "0.40.0"
+bouncycastle = "1.81"
+compress = "1.28.0"
+xz = "1.10"
+zip4j = "2.11.5"
+junrar = "7.5.5"
+zxing = "3.5.3"
+junit = "4.13.2"
+robolectric = "4.16"
+sshd = "2.15.0"
+androidxTest = "1.7.0"
+
+[libraries]
+okhttp = { module = "com.squareup.okhttp3:okhttp", version.ref = "okhttp" }
+smbj = { module = "com.hierynomus:smbj", version.ref = "smbj" }
+smbj-rpc = { module = "com.rapid7.client:dcerpc", version = "0.12.13" }
+sshj = { module = "com.hierynomus:sshj", version.ref = "sshj" }
+bcprov = { module = "org.bouncycastle:bcprov-jdk18on", version.ref = "bouncycastle" }
+bcpkix = { module = "org.bouncycastle:bcpkix-jdk18on", version.ref = "bouncycastle" }
+compress = { module = "org.apache.commons:commons-compress", version.ref = "compress" }
+xz = { module = "org.tukaani:xz", version.ref = "xz" }
+zip4j = { module = "net.lingala.zip4j:zip4j", version.ref = "zip4j" }
+junrar = { module = "com.github.junrar:junrar", version.ref = "junrar" }
+zxing = { module = "com.google.zxing:core", version.ref = "zxing" }
+slf4j-nop = { module = "org.slf4j:slf4j-nop", version = "2.0.17" }
+junit = { module = "junit:junit", version.ref = "junit" }
+robolectric = { module = "org.robolectric:robolectric", version.ref = "robolectric" }
+mockwebserver = { module = "com.squareup.okhttp3:mockwebserver", version.ref = "okhttp" }
+sshd-core = { module = "org.apache.sshd:sshd-core", version.ref = "sshd" }
+sshd-sftp = { module = "org.apache.sshd:sshd-sftp", version.ref = "sshd" }
+androidx-test-core = { module = "androidx.test:core", version.ref = "androidxTest" }
+
+[plugins]
+android-application = { id = "com.android.application", version.ref = "agp" }
+kotlin-android = { id = "org.jetbrains.kotlin.android", version.ref = "kotlin" }
+kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }
