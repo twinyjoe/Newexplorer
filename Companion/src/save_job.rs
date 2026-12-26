@@ -163,11 +163,11 @@ impl SaveProgress {
     fn note(&self) -> &'static str {
         if self.state != "paused" { return ""; }
         match self.reason {
-            why::AWAY => "The iPhone can't be reached. Open NewExplorer on it, then press Resume.",
-            why::CHANGED => "This item can't go on from the middle: it changed on the iPhone. Start it again or cancel.",
-            why::CHECK => "Copied. The iPhone couldn't be asked to check it. Open NewExplorer on it, then press Check again.",
-            why::DENIED => "The iPhone didn't let this PC go on. Connect it again in this window, then press Resume.",
-            why::RESTARTED => "NewExplorer was started again on the iPhone. Press Resume to go on.",
+            why::AWAY => "The phone can't be reached. Open NewExplorer on it, then press Resume.",
+            why::CHANGED => "This item can't go on from the middle: it changed on the phone. Start it again or cancel.",
+            why::CHECK => "Copied. The phone couldn't be asked to check it. Open NewExplorer on it, then press Check again.",
+            why::DENIED => "The phone didn't let this PC go on. Connect it again in this window, then press Resume.",
+            why::RESTARTED => "NewExplorer was started again on the phone. Press Resume to go on.",
             why::DISK => "This PC couldn't write the copy. Check the free space on the drive, then press Resume.",
             why::BUSY => "Another program is using the copy. Press Resume to try again.",
             _ => "",

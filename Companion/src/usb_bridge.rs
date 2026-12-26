@@ -835,7 +835,7 @@ fn usb_watcher_loop(
                     UsbStatusSnapshot {
                         browse_reachable: false,
                         state: "waiting_for_app".to_string(),
-                        detail: "Open PC Connection in NewExplorer on your iPhone and tap Start USB Cable Mode.".to_string(),
+                        detail: "Open PC Connection in NewExplorer on your phone and tap Start USB Cable Mode.".to_string(),
                         device_id: Some(devices[0].device_id),
                         device_serial: Some(devices[0].serial.clone()),
                         iphone_version: None,
@@ -1235,7 +1235,7 @@ fn handle_ui_connection(
         if head.path == "/_nx_ui/jobs/control" && head.query.get("action").is_some_and(|a| a == "resume")
             && ui.jobs.get(id).is_some_and(|j| j.sends_to_iphone()) && current_connected_device(&status).is_none() {
             let r = crate::pc_files::Reply { code: 409, content_type: "text/plain; charset=utf-8",
-                body: b"The iPhone isn't connected. Connect it and press Resume. The copy stays paused.".to_vec() };
+                body: b"The phone isn't connected. Connect it and press Resume. The copy stays paused.".to_vec() };
             return write_reply(&mut writer, r);
         }
         let r = crate::pc_files::jobs_route(&head, &body, &ui.jobs);
@@ -1341,8 +1341,9 @@ fn handle_ui_connection(
             let root = strip_verbatim_prefix(&cfg.shared_root.read().unwrap());
             let rev = reverse_ready.load(Ordering::Relaxed);
             let binding = browse_snapshot(&ui, &cfg, &st);
+            let (phone_name, phone_kind) = phone_shown(&st, cfg.phone_tunnels.present_phone());
             let body = format!(
-                "{{\"version\":{},\"iphone_version\":{},\"hostname\":{},\"usb_state\":{},\"usb_detail\":{},\"device_serial\":{},\"reverse_ready\":{},\"shared_root\":{},\"autostart\":{},\"lan_url\":{},\"lan_token\":{},\"lan_fingerprint\":{},\"lan_enabled\":{},\"allow_shared_webdav\":{},\"pin_set\":{},\"browse_id\":{},\"browse_reachable\":{},\"link\":{},\"wifi_phones\":{},\"wifi_visitors\":[{}]}}",
+                "{{\"version\":{},\"iphone_version\":{},\"hostname\":{},\"usb_state\":{},\"usb_detail\":{},\"device_serial\":{},\"reverse_ready\":{},\"shared_root\":{},\"autostart\":{},\"lan_url\":{},\"lan_token\":{},\"lan_fingerprint\":{},\"lan_enabled\":{},\"allow_shared_webdav\":{},\"pin_set\":{},\"browse_id\":{},\"browse_reachable\":{},\"link\":{},\"wifi_phones\":{},\"phone_name\":{},\"phone_kind\":{},\"wifi_visitors\":[{}]}}",
                 json_escape(COMPANION_VERSION),
                 st.iphone_version
                     .as_deref()
@@ -1368,6 +1369,8 @@ fn handle_ui_connection(
                 st.browse_reachable,
                 json_escape(st.link),
                 cfg.phone_tunnels.present_count(),
+                json_escape(&phone_name),
+                json_escape(phone_kind),
                 cfg.phone_tunnels
                     .recent_visitors()
                     .iter()
@@ -1535,10 +1538,10 @@ fn handle_ui_connection(
                 .unwrap_or_default();
             let pin: String = typed.chars().filter(|c| !c.is_whitespace()).collect();
             if pin.is_empty() || pin.len() > 32 || !pin.chars().all(|c| c.is_ascii_alphanumeric()) {
-                return write_resp(&mut writer, 400, "Bad Request", "text/plain; charset=utf-8", b"Enter the PIN shown on your iPhone.", &[]);
+                return write_resp(&mut writer, 400, "Bad Request", "text/plain; charset=utf-8", b"Enter the PIN shown on your phone.", &[]);
             }
             let Some(device_id) = current_connected_device(&status) else {
-                return write_resp(&mut writer, 503, "Service Unavailable", "text/plain; charset=utf-8", b"NewExplorer on the iPhone is not connected.", &[]);
+                return write_resp(&mut writer, 503, "Service Unavailable", "text/plain; charset=utf-8", b"NewExplorer on the phone is not connected.", &[]);
             };
             let over = match device_id { IphoneLink::Usb(_) => "USB", IphoneLink::Wifi => "Wi-Fi" };
             let started = std::time::Instant::now();
@@ -1658,12 +1661,12 @@ fn handle_ui_connection(
                 return write_resp(&mut writer, 400, "Bad Request", "text/plain; charset=utf-8", b"No photo was chosen.", &[]);
             }
             let Some(link) = current_connected_device(&status) else {
-                return write_resp(&mut writer, 503, "Service Unavailable", "text/plain; charset=utf-8", b"NewExplorer on the iPhone is not connected.", &[]);
+                return write_resp(&mut writer, 503, "Service Unavailable", "text/plain; charset=utf-8", b"NewExplorer on the phone is not connected.", &[]);
             };
             let target = if preview {
                 let offered = status.read().unwrap_or_else(|p| p.into_inner()).phone.has("photo-preview");
                 if !offered {
-                    return write_resp(&mut writer, 501, "Not Implemented", "text/plain; charset=utf-8", b"This iPhone sends whole photos only.", &[]);
+                    return write_resp(&mut writer, 501, "Not Implemented", "text/plain; charset=utf-8", b"This phone sends whole photos only.", &[]);
                 }
                 let max = head
                     .query
@@ -1701,8 +1704,8 @@ fn handle_ui_connection(
                 Err(e) => {
                     let code = if e.contains("HTTP 401") { 401 } else if e.contains("HTTP 404") { 404 } else { 502 };
                     let text = match code {
-                        401 => "Enter the PIN from your iPhone again.".to_string(),
-                        404 => "This photo is no longer on the iPhone.".to_string(),
+                        401 => "Enter the PIN from your phone again.".to_string(),
+                        404 => "This photo is no longer on the phone.".to_string(),
                         _ => e,
                     };
                     write_resp(&mut writer, code, "Error", "text/plain; charset=utf-8", text.as_bytes(), &[])
@@ -1767,7 +1770,7 @@ fn handle_ui_connection(
                 return write_resp(&mut writer, 415, "Unsupported Media Type", "text/plain; charset=utf-8", b"This kind of file can't be shown here.", &[]);
             };
             let Some(device_id) = current_connected_device(&status) else {
-                return write_resp(&mut writer, 503, "Service Unavailable", "text/plain; charset=utf-8", b"NewExplorer on the iPhone is not connected.", &[]);
+                return write_resp(&mut writer, 503, "Service Unavailable", "text/plain; charset=utf-8", b"NewExplorer on the phone is not connected.", &[]);
             };
             let pin = session_pin(&ui, &head, &cfg, &status);
             let target = format!(
@@ -1908,10 +1911,10 @@ impl ReadSession {
 
 fn download_error(error: &str) -> (u16, &'static str) {
     if error.contains("HTTP 409") { (409, "The file, folder or session changed. Refresh first.") }
-    else if error.contains("HTTP 404") { (404, "This file is no longer on the iPhone.") }
-    else if error.contains("HTTP 401") { (401, "Enter the PIN from your iPhone again.") }
+    else if error.contains("HTTP 404") { (404, "This file is no longer on the phone.") }
+    else if error.contains("HTTP 401") { (401, "Enter the PIN from your phone again.") }
     else if error.contains("HTTP 403") { (403, "Access denied.") }
-    else { (502, "The iPhone couldn't send this file.") }
+    else { (502, "The phone couldn't send this file.") }
 }
 
 /// The PIN the dashboard unlocked with, or one sent by a script on this PC, else the key of the
@@ -2025,7 +2028,7 @@ fn connect_iphone(cfg: &UsbBridgeConfig, link: IphoneLink) -> Result<UsbStream, 
             .phone_tunnels
             .open()
             .map(UsbStream::Tcp)
-            .ok_or_else(|| "Could not reach NewExplorer on the iPhone over Wi-Fi.".to_string()),
+            .ok_or_else(|| "Could not reach NewExplorer on the phone over Wi-Fi.".to_string()),
     }
 }
 
@@ -2151,7 +2154,7 @@ fn proxy_to_iphone(
             503,
             "Service Unavailable",
             "text/plain; charset=utf-8",
-            b"NewExplorer on the iPhone is not connected.",
+            b"NewExplorer on the phone is not connected.",
             &[],
         );
     };
@@ -2188,7 +2191,7 @@ fn proxy_to_iphone(
             502,
             "Bad Gateway",
             "text/plain; charset=utf-8",
-            b"Could not reach NewExplorer on the iPhone.",
+            b"Could not reach NewExplorer on the phone.",
             &[],
         );
     };
@@ -2289,7 +2292,7 @@ fn proxy_to_iphone(
     loop {
         match upstream.read(&mut buf) {
             Ok(0) => {
-                why = "the iPhone closed the connection".into();
+                why = "the phone closed the connection".into();
                 break;
             }
             Ok(n) => {
@@ -2310,7 +2313,7 @@ fn proxy_to_iphone(
                     }
                 }
                 if access.ended(n) {
-                    why = "this iPhone's access to this PC ended".into();
+                    why = "this phone's access to this PC ended".into();
                     break;
                 }
                 if let Err(e) = client_writer.write_all(&buf[..n]) {
@@ -2321,7 +2324,7 @@ fn proxy_to_iphone(
             Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
             Err(e) => {
                 why = if matches!(e.kind(), io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut) {
-                    "the iPhone response timed out".into()
+                    "the phone response timed out".into()
                 } else {
                     format!("{:?}", e.kind())
                 };
@@ -2360,7 +2363,7 @@ fn proxy_to_iphone(
 const ACCESS_CHECK_BYTES: u64 = 1024 * 1024;
 
 /// Build 76 review (B76-11): the message a stream ends with when its iPhone was revoked or disconnected.
-const ACCESS_ENDED: &str = "This iPhone's access to this PC ended.";
+const ACCESS_ENDED: &str = "This phone's access to this PC ended.";
 
 /// Build 76 review (B76-11): checks, once per MiB passed, whether the key a stream started with was revoked
 /// or disconnected since. A typed PIN is never withdrawn, so a PIN stream is never stopped by it.
@@ -2577,13 +2580,13 @@ fn picture_mime(ext: &str) -> Option<&'static str> {
 /// How long to wait for the iPhone to start answering a request.
 const IPHONE_ANSWER_WAIT: Duration = Duration::from_secs(15);
 
-const IPHONE_NO_ANSWER: &str = "The iPhone didn't answer. Open NewExplorer on the iPhone, keep it on screen, and try again.";
+const IPHONE_NO_ANSWER: &str = "The phone didn't answer. Open NewExplorer on the phone, keep it on screen, and try again.";
 
 fn no_answer(e: io::Error) -> String {
     if matches!(e.kind(), io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut) {
         IPHONE_NO_ANSWER.to_string()
     } else {
-        format!("The connection to the iPhone ended: {e}")
+        format!("The connection to the phone ended: {e}")
     }
 }
 
@@ -2650,7 +2653,7 @@ enum AskFail {
 impl AskFail {
     fn text(self) -> String {
         match self {
-            AskFail::Status(code) => format!("iPhone returned HTTP {code}"),
+            AskFail::Status(code) => format!("Phone returned HTTP {code}"),
             AskFail::Broken(e) => e,
         }
     }
@@ -2825,6 +2828,19 @@ fn read_budget(have: u64, total: Option<u64>, buf: usize) -> Result<usize, ()> {
 /// Largest picture the viewer holds in memory.
 const VIEWER_MAX_BYTES: u64 = 512 * 1024 * 1024;
 
+/// What the window calls the connected phone, and its kind for the picture: "iphone", "android" or "" for none.
+/// An Android phone says so in its features. Its first versions didn't, and no iPhone app has a version below 1.
+fn phone_shown(st: &UsbStatusSnapshot, present: Option<crate::phone_tunnel::PresentPhone>) -> (String, &'static str) {
+    if st.state != "connected" {
+        return (String::new(), "");
+    }
+    // Over the cable of an iPhone its name isn't known.
+    let present = present.filter(|_| st.link == "wifi");
+    let android = st.phone.has("android") || present.as_ref().is_some_and(|p| p.cable)
+        || st.iphone_version.as_deref().is_some_and(|v| v.starts_with("0."));
+    (present.map(|p| p.name).unwrap_or_default(), if android { "android" } else { "iphone" })
+}
+
 /// Build 75 (B74-7): the transport as a diagnostics token. "Wi-Fi" has a dash, which the exported-log
 /// check drops, so events carry "usb" or "wifi" and the human log lines keep `link_name`.
 fn transport_token(link: IphoneLink) -> &'static str {
@@ -2936,7 +2952,7 @@ fn fetch_whole_from_iphone(
                 data.clear();
                 total = None;
                 version = None;
-                last_err = "the iPhone sent a part that didn't fit".into();
+                last_err = "the phone sent a part that didn't fit".into();
                 continue;
             }
         }
@@ -2956,7 +2972,7 @@ fn fetch_whole_from_iphone(
                 return Err("The viewer stopped waiting.".into());
             }
             match rd.read(&mut buf[..want]) {
-                Ok(0) => break "the iPhone closed the connection".to_string(),
+                Ok(0) => break "the phone closed the connection".to_string(),
                 Ok(n) => {
                     data.extend_from_slice(&buf[..n]);
                     if total.is_some_and(|t| data.len() as u64 >= t) {
@@ -2972,7 +2988,7 @@ fn fetch_whole_from_iphone(
         };
         let complete = match total {
             Some(t) => data.len() as u64 >= t,
-            None => why == "the iPhone closed the connection" && !data.is_empty(),
+            None => why == "the phone closed the connection" && !data.is_empty(),
         };
         // Build 74 review: a finished read must be the export the iPhone named, byte for byte.
         if complete && version_matches(&data, version.as_deref()) == Some(false) {
@@ -2995,7 +3011,7 @@ fn fetch_whole_from_iphone(
                 ));
                 return Ok((data, ctype));
             }
-            None if why == "the iPhone closed the connection" && !data.is_empty() => {
+            None if why == "the phone closed the connection" && !data.is_empty() => {
                 crate::nxlog::log(&format!(
                     "iPhone {what}: {} (no size given) in {:.1} s over {}",
                     mb(data.len() as u64),
@@ -3020,7 +3036,7 @@ fn fetch_whole_from_iphone(
         }
     }
     Err(format!(
-        "The photo stopped arriving from the iPhone ({last_err}). Try again, or save it to the PC."
+        "The photo stopped arriving from the phone ({last_err}). Try again, or save it to the PC."
     ))
 }
 
@@ -3118,7 +3134,7 @@ fn handle_save_from_iphone(
             503,
             "Service Unavailable",
             "text/plain; charset=utf-8",
-            b"NewExplorer on the iPhone is not connected.",
+            b"NewExplorer on the phone is not connected.",
             &[],
         );
     };
@@ -3229,7 +3245,7 @@ fn zip32(n: u64) -> io::Result<u32> {
 }
 
 fn require_length(got: u64, want: u64) -> io::Result<()> {
-    if got != want { return Err(io::Error::new(io::ErrorKind::UnexpectedEof, "Incomplete iPhone file.")); }
+    if got != want { return Err(io::Error::new(io::ErrorKind::UnexpectedEof, "Incomplete phone file.")); }
     Ok(())
 }
 
@@ -3256,7 +3272,7 @@ fn handle_download_zip(
             503,
             "Service Unavailable",
             "text/plain; charset=utf-8",
-            b"NewExplorer on the iPhone is not connected.",
+            b"NewExplorer on the phone is not connected.",
             &[],
         );
     };
@@ -3462,8 +3478,8 @@ const APP_JS: &[u8] = include_bytes!("../ui/app.js");
 const APP_FONT: &[u8] = include_bytes!("../ui/Inter.woff2");
 const APP_LOGO: &[u8] = include_bytes!("../ui/logo.png");
 
-#[cfg(all(test, target_os = "linux"))]
-pub(crate) fn page_for_tests() -> Vec<u8> {
+#[cfg(target_os = "linux")]
+pub(crate) fn page_bytes() -> Vec<u8> {
     [APP_INDEX, APP_JS].concat()
 }
 
@@ -3530,26 +3546,26 @@ fn read_iphone_answer<R: Read>(mut reader: BufReader<R>) -> Result<(u16, Vec<u8>
     let mut line = String::new();
     let n = reader.read_line(&mut line).map_err(|e| e.to_string())?;
     if n == 0 {
-        return Err("The iPhone closed the connection without answering.".into());
+        return Err("The phone closed the connection without answering.".into());
     }
     let mut parts = line.split_whitespace();
     let code = match (parts.next(), parts.next().and_then(|c| c.parse::<u16>().ok())) {
         (Some(v), Some(c)) if v.starts_with("HTTP/") && (100..600).contains(&c) => c,
-        _ => return Err("The iPhone's answer could not be read.".into()),
+        _ => return Err("The phone's answer could not be read.".into()),
     };
     let mut len: Option<usize> = None;
     loop {
         let mut h = String::new();
         let n = reader.read_line(&mut h).map_err(|e| e.to_string())?;
         if n == 0 {
-            return Err("The iPhone's answer was cut off.".into());
+            return Err("The phone's answer was cut off.".into());
         }
         if h == "\r\n" || h == "\n" {
             break;
         }
         if let Some((k, v)) = h.split_once(':') {
             if k.trim().eq_ignore_ascii_case("content-length") {
-                len = Some(v.trim().parse().map_err(|_| "The iPhone's answer could not be read.".to_string())?);
+                len = Some(v.trim().parse().map_err(|_| "The phone's answer could not be read.".to_string())?);
             }
         }
     }
@@ -3557,12 +3573,12 @@ fn read_iphone_answer<R: Read>(mut reader: BufReader<R>) -> Result<(u16, Vec<u8>
     match len {
         Some(n) => {
             body.resize(n.min(1 << 20), 0);
-            reader.read_exact(&mut body).map_err(|_| "The iPhone's answer was cut off.".to_string())?;
+            reader.read_exact(&mut body).map_err(|_| "The phone's answer was cut off.".to_string())?;
         }
         None => {
             // Build 75 (B74-4): without a length the body runs to the close; a read error there means
             // the answer was cut off, never an empty success.
-            reader.take(1 << 20).read_to_end(&mut body).map_err(|_| "The iPhone's answer was cut off.".to_string())?;
+            reader.take(1 << 20).read_to_end(&mut body).map_err(|_| "The phone's answer was cut off.".to_string())?;
         }
     }
     Ok((code, body))
@@ -3631,7 +3647,7 @@ fn leftovers_route(method: &str, body: &[u8], stages: &crate::stages::Stages) ->
 }
 
 fn not_connected() -> crate::pc_files::Reply {
-    crate::pc_files::Reply { code: 503, content_type: "text/plain; charset=utf-8", body: b"NewExplorer on the iPhone is not connected.".to_vec() }
+    crate::pc_files::Reply { code: 503, content_type: "text/plain; charset=utf-8", body: b"NewExplorer on the phone is not connected.".to_vec() }
 }
 
 fn bad(msg: &str) -> crate::pc_files::Reply {
@@ -3956,7 +3972,7 @@ impl OnePass<'_> {
 
 /// What is said when the iPhone no longer has an upload in pieces: its app was closed, or it dropped an
 /// upload nobody wrote to for an hour.
-const UPLOAD_STOPPED: &str = "The iPhone stopped this upload. Nothing was kept.";
+const UPLOAD_STOPPED: &str = "The phone stopped this upload. Nothing was kept.";
 
 /// How sending one file in pieces ended.
 #[derive(Debug, PartialEq)]
@@ -4008,7 +4024,7 @@ fn send_in_pieces(
         Ok((code, body)) if (200..300).contains(&code) => {
             match serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v["id"].as_str().map(str::to_string)) {
                 Some(id) if id.len() <= 128 && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_') => id,
-                _ => return PieceSend::Refused(code, "The iPhone's answer could not be read.".into()),
+                _ => return PieceSend::Refused(code, "The phone's answer could not be read.".into()),
             }
         }
         Ok((code, body)) => return PieceSend::Refused(code, String::from_utf8_lossy(&body).trim().to_string()),
@@ -4203,7 +4219,7 @@ fn settle_lost_commit(
         match state.as_str() {
             "committed" if digest.as_deref().is_some_and(|d| d.eq_ignore_ascii_case(sha)) => return Settled::Kept(200),
             "committed" => return Settled::Uncertain,
-            "aborted" => return Settled::Refused(409, "The iPhone didn't keep the file.".into()),
+            "aborted" => return Settled::Refused(409, "The phone didn't keep the file.".into()),
             "committing" => {
                 if start.elapsed() >= wait {
                     return Settled::Uncertain;
@@ -4266,7 +4282,7 @@ impl RouteEnv for LiveRoutes<'_> {
                 .phone_tunnels
                 .open_from(id)
                 .map(UsbStream::Tcp)
-                .ok_or_else(|| "Could not reach NewExplorer on the iPhone over Wi-Fi.".to_string()),
+                .ok_or_else(|| "Could not reach NewExplorer on the phone over Wi-Fi.".to_string()),
             _ => connect_iphone(self.cfg, link),
         }
     }
@@ -4611,7 +4627,7 @@ impl<'a> IphoneLinkRouter<'a> {
                     }
                     RouteCheck::Other => {
                         crate::nxlog::event("route_refused", &self.job, serde_json::json!({"to": transport_token(to)}));
-                        return Err("A different iPhone answered, or NewExplorer restarted on the iPhone, so the transfer was not moved. Nothing was replaced; send it again.".into());
+                        return Err("A different phone answered, or NewExplorer restarted on the phone, so the transfer was not moved. Nothing was replaced; send it again.".into());
                     }
                     RouteCheck::Unreachable => {}
                 }
@@ -4621,7 +4637,7 @@ impl<'a> IphoneLinkRouter<'a> {
                 crate::nxlog::event("route_reconnecting", &self.job, serde_json::json!({"from": transport_token(self.link())}));
             }
             if waited >= self.grace + self.wait {
-                return Err("NewExplorer on the iPhone could not be reached over the cable or Wi-Fi for 60 seconds.".into());
+                return Err("NewExplorer on the phone could not be reached over the cable or Wi-Fi for 60 seconds.".into());
             }
             thread::sleep(Duration::from_millis(200));
         }
@@ -4705,7 +4721,7 @@ fn start_send_to_iphone(
     let folder = v["folder"].as_str().unwrap_or("/").to_string();
     let scope = v["scope"].as_str().unwrap_or("").to_string();
     if scope.len() != 32 || !scope.bytes().all(|c| c.is_ascii_hexdigit()) {
-        return bad("Refresh the iPhone folder before sending files.");
+        return bad("Refresh the phone folder before sending files.");
     }
     let files: Vec<PathBuf> = v["files"].as_array().map(|a| a.iter().filter_map(|s| s.as_str().map(PathBuf::from)).collect()).unwrap_or_default();
     if root.is_empty() || files.is_empty() {
@@ -4734,7 +4750,7 @@ fn spawn_send_to_iphone(
     } else {
         format!("{} items", files.len())
     };
-    let title = if options.trial.is_some() { "Testing: sending to your iPhone".to_string() } else { format!("Sending {what} to your iPhone") };
+    let title = if options.trial.is_some() { "Testing: sending to your phone".to_string() } else { format!("Sending {what} to your phone") };
     let job = jobs.start("upload", &title);
     let id = job.id.clone();
     let cfg = cfg.clone();
@@ -4833,10 +4849,10 @@ fn spawn_send_to_iphone(
                     let (code, body) = router.call("GET", &format!("/_nx_usb/files/check?{params}"))?;
                     if code != 200 {
                         refused.set(Some(code));
-                        return Err("The destination changed. Refresh the iPhone folder and check both app versions.".into());
+                        return Err("The destination changed. Refresh the phone folder and check both app versions.".into());
                     }
                     let stat: serde_json::Value = serde_json::from_slice(&body).map_err(|e| e.to_string())?;
-                    let version = stat["version"].as_str().ok_or("Missing iPhone file version.")?;
+                    let version = stat["version"].as_str().ok_or("Missing phone file version.")?;
                     if version.is_empty() { reserved.insert(path.to_lowercase()); break Some((format!("{params}&overwrite=0"), params)); }
                     let choice = if suffix > 1 || reserved.contains(&path.to_lowercase()) { crate::jobs::Choice::KeepBoth } else {
                         job.ask(crate::jobs::Conflict {
@@ -4925,17 +4941,17 @@ fn spawn_send_to_iphone(
                         PieceSend::Kept(_) => clock.lock().unwrap_or_else(|p| p.into_inner()).kept(*size),
                         PieceSend::Refused(code, msg) => {
                             refused.set(Some(code));
-                            return Err(if msg.is_empty() { format!("The iPhone refused “{name}” (HTTP {code}).") } else { msg });
+                            return Err(if msg.is_empty() { format!("The phone refused “{name}” (HTTP {code}).") } else { msg });
                         }
                         PieceSend::Cancelled => return Err(SEND_CANCELLED.into()),
                         PieceSend::SourceChanged => {
-                            return Err(format!("“{name}” changed on this PC while it was being sent, so the iPhone kept nothing. Send it again."));
+                            return Err(format!("“{name}” changed on this PC while it was being sent, so the phone kept nothing. Send it again."));
                         }
                         PieceSend::Lost => {
-                            return Err(format!("The connection to the iPhone was lost. “{name}” was not kept there and is still on this PC; send it again."));
+                            return Err(format!("The connection to the phone was lost. “{name}” was not kept there and is still on this PC; send it again."));
                         }
                         PieceSend::Uncertain => {
-                            return Err(format!("NewExplorer couldn't confirm whether “{name}” was saved on the iPhone. It is still on this PC. Check the iPhone folder before sending it again."));
+                            return Err(format!("NewExplorer couldn't confirm whether “{name}” was saved on the phone. It is still on this PC. Check the phone folder before sending it again."));
                         }
                     }
                     sent_files += 1;
@@ -4973,8 +4989,8 @@ fn spawn_send_to_iphone(
                         crate::nxlog::event("phone_source_changed",&job.id,serde_json::json!({"item":i+1}));
                         return Err(match stop {
                             SendStop::Shorter => format!("“{name}” got shorter while it was being sent."),
-                            SendStop::Write => "The iPhone stopped answering.".to_string(),
-                            _ => format!("“{name}” changed on this PC while it was being sent, so the iPhone kept nothing. Send it again."),
+                            SendStop::Write => "The phone stopped answering.".to_string(),
+                            _ => format!("“{name}” changed on this PC while it was being sent, so the phone kept nothing. Send it again."),
                         });
                     }
                 };
@@ -4994,8 +5010,8 @@ fn spawn_send_to_iphone(
                         crate::nxlog::event("phone_reply_lost",&job.id,serde_json::json!({"item":i+1,"outcome":outcome}));
                         match delivery {
                             Delivery::Arrived => (201, Vec::new()),
-                            Delivery::NotKept => return Err(format!("“{name}” didn't arrive on the iPhone. It is still on this PC; send it again.")),
-                            Delivery::Unknown => return Err(format!("NewExplorer couldn't confirm whether “{name}” was saved on the iPhone. It is still on this PC. Check the iPhone folder before sending it again.")),
+                            Delivery::NotKept => return Err(format!("“{name}” didn't arrive on the phone. It is still on this PC; send it again.")),
+                            Delivery::Unknown => return Err(format!("NewExplorer couldn't confirm whether “{name}” was saved on the phone. It is still on this PC. Check the phone folder before sending it again.")),
                         }
                     }
                 };
@@ -5003,7 +5019,7 @@ fn spawn_send_to_iphone(
                 if !(200..300).contains(&code) {
                     refused.set(Some(code));
                     let msg = String::from_utf8_lossy(&body).trim().to_string();
-                    return Err(if msg.is_empty() { format!("The iPhone refused “{name}” (HTTP {code}).") } else { msg });
+                    return Err(if msg.is_empty() { format!("The phone refused “{name}” (HTTP {code}).") } else { msg });
                 }
                 clock.lock().unwrap_or_else(|p| p.into_inner()).kept(*size);
                 sent_files += 1;
@@ -5057,7 +5073,7 @@ fn spawn_send_to_iphone(
             SendEnd::Cancelled => job.finish_cancelled(),
             SendEnd::CancelledAfter(n) => {
                 crate::nxlog::event("phone_cancel_partial",&job.id,serde_json::json!({"item":n}));
-                job.finish_err(&format!("Stopped after {n} file{} reached the iPhone. Those are kept there; the rest were not sent.", if n == 1 { "" } else { "s" }));
+                job.finish_err(&format!("Stopped after {n} file{} reached the phone. Those are kept there; the rest were not sent.", if n == 1 { "" } else { "s" }));
             }
             SendEnd::Failed(e) => job.finish_err(&e),
         }
@@ -5101,7 +5117,7 @@ struct LiveRunner {
 
 impl LiveRunner {
     fn link(&self) -> Result<IphoneLink, String> {
-        current_connected_device(&self.status).ok_or_else(|| "Connect your iPhone first.".to_string())
+        current_connected_device(&self.status).ok_or_else(|| "Connect your phone first.".to_string())
     }
 
     fn call(&self, method: &str, target: &str) -> Result<serde_json::Value, String> {
@@ -5121,9 +5137,9 @@ impl LiveRunner {
                 let why = serde_json::from_slice::<serde_json::Value>(&body).ok()
                     .and_then(|v| v["error"].as_str().map(str::to_string))
                     .filter(|w| w.len() <= 160 && !w.contains('/') && !w.contains('\\'));
-                Err((why.unwrap_or_else(|| "The iPhone couldn't run the test.".into()), true))
+                Err((why.unwrap_or_else(|| "The phone couldn't run the test.".into()), true))
             }
-            Err(_) => Err(("The iPhone couldn't be reached.".into(), false)),
+            Err(_) => Err(("The phone couldn't be reached.".into(), false)),
         }
     }
 }
@@ -5147,8 +5163,8 @@ fn trial_unfinished(stopped: bool, r: &TrialReport) -> crate::optimize::Outcome 
         return Outcome::Excluded("The connection changed during the run.".into());
     }
     match r.refused {
-        Some(code) if (400..500).contains(&code) || code == 507 => Outcome::Refused(format!("The iPhone refused the test copy (HTTP {code}).")),
-        Some(code) => Outcome::Excluded(format!("The copy didn't finish (the iPhone answered {code}).")),
+        Some(code) if (400..500).contains(&code) || code == 507 => Outcome::Refused(format!("The phone refused the test copy (HTTP {code}).")),
+        Some(code) => Outcome::Excluded(format!("The copy didn't finish (the phone answered {code}).")),
         None => Outcome::Excluded("The copy didn't finish.".into()),
     }
 }
@@ -5156,14 +5172,14 @@ fn trial_unfinished(stopped: bool, r: &TrialReport) -> crate::optimize::Outcome 
 impl crate::testing::Runner for LiveRunner {
     fn target(&self) -> Result<crate::testing::Target, String> {
         let link = self.link()?;
-        let st = self.status.read().map_err(|_| "Connect your iPhone first.".to_string())?;
+        let st = self.status.read().map_err(|_| "Connect your phone first.".to_string())?;
         let phone = st.phone.clone();
         let peer_build = st.iphone_version.as_deref().and_then(build_number);
         drop(st);
         if !phone.has("bench-v1") {
-            return Err("Update NewExplorer on the iPhone to run tests from this PC.".into());
+            return Err("Update NewExplorer on the phone to run tests from this PC.".into());
         }
-        let peer = phone.phone_id.clone().filter(|p| crate::tuning::valid_peer(p)).ok_or("This iPhone has no id to keep settings for.")?;
+        let peer = phone.phone_id.clone().filter(|p| crate::tuning::valid_peer(p)).ok_or("This phone has no id to keep settings for.")?;
         let route = match link { IphoneLink::Usb(_) => crate::tuning::Route::Usb, IphoneLink::Wifi => crate::tuning::Route::Wifi };
         let limits = crate::tuning::limits_for(crate::tuning::ENGINE_PC_UPLOAD_V2, &|f| phone.has(f));
         Ok(crate::testing::Target { peer, route, limits, peer_build })
@@ -5175,19 +5191,19 @@ impl crate::testing::Runner for LiveRunner {
 
     fn begin(&self, bytes: u64) -> Result<String, String> {
         let v = self.call("POST", &format!("/_nx_usb/bench/open?bytes={bytes}"))?;
-        v["session"].as_str().filter(|s| crate::bench::valid_id(s)).map(str::to_string).ok_or_else(|| "The iPhone's answer could not be read.".into())
+        v["session"].as_str().filter(|s| crate::bench::valid_id(s)).map(str::to_string).ok_or_else(|| "The phone's answer could not be read.".into())
     }
 
     fn trial(&self, session: &str, payload: &crate::bench::Payload, profile: crate::tuning::Profile, trial: &str, stop: &AtomicBool) -> crate::testing::TrialRun {
         use crate::optimize::Outcome;
         let left_out = |why: &str| crate::testing::TrialRun { outcome: Outcome::Excluded(why.to_string()), bytes: 0, secs: 0.0, audited: None };
-        let Ok(link) = self.link() else { return left_out("The iPhone was disconnected.") };
+        let Ok(link) = self.link() else { return left_out("The phone was disconnected.") };
         let made = match self.ask("POST", &format!("/_nx_usb/bench/{session}/trial")) {
             Ok(v) => v,
             Err((why, true)) => return crate::testing::TrialRun { outcome: Outcome::Refused(why), bytes: 0, secs: 0.0, audited: None },
             Err((why, false)) => return left_out(&why),
         };
-        let Some((folder, scope)) = trial_folder(&made) else { return left_out("The iPhone's answer could not be read.") };
+        let Some((folder, scope)) = trial_folder(&made) else { return left_out("The phone's answer could not be read.") };
         let remove = || { let _ = self.call("DELETE", &format!("/_nx_usb/bench/{session}/trial?folder={}", encode_query_component(&folder))); };
         let (tx, rx) = std::sync::mpsc::channel();
         let slot: LeftOut = Arc::new(Mutex::new(None));
@@ -5269,7 +5285,7 @@ impl crate::testing::Runner for LiveRunner {
 
 /// iOS `ProcessInfo.ThermalState.serious`: the iPhone slows itself down from here (B76-09).
 const THERMAL_SERIOUS: u64 = 2;
-const HOT_IPHONE: &str = "The iPhone was hot, so it may have slowed itself down.";
+const HOT_IPHONE: &str = "The phone was hot, so it may have slowed itself down.";
 
 /// Reads `chunk` and `workers` the way the tab sends them; None when either is unreadable.
 fn testing_profile(v: &serde_json::Value) -> Option<crate::tuning::Profile> {
@@ -5319,7 +5335,7 @@ fn handle_testing(method: &str, path: &str, body: &[u8], runner: Arc<LiveRunner>
                 "workloads": crate::testing::workloads_json(),
                 "budget": {"cap": crate::tuning::BUDGET_BYTES, "used": used, "high": high, "waits": waits},
                 "not_here": [
-                    {"engine": "iphone", "why": "Copies the iPhone starts (sending to this PC, downloading from it) are tested and tuned in the iPhone's Testing tab."},
+                    {"engine": "iphone", "why": "Copies the phone starts (sending to this PC, downloading from it) are tested and tuned in the phone's Testing tab."},
                     {"engine": crate::tuning::ENGINE_PC_SAVE_STREAM, "why": "Save to PC reads one stream per file: nothing to tune here."}
                 ],
                 "runs": testing.json(),
@@ -5350,7 +5366,7 @@ fn handle_testing(method: &str, path: &str, body: &[u8], runner: Arc<LiveRunner>
             Err(e) => refuse(e),
         },
         ("POST", "/_nx_ui/testing/apply") | ("POST", "/_nx_ui/testing/reset") => {
-            let Ok(t) = target else { return refuse("Connect the iPhone these settings are for.".into()) };
+            let Ok(t) = target else { return refuse("Connect the phone these settings are for.".into()) };
             let Some(w) = testing_workload(&v) else { return bad("Choose one file or a batch.") };
             if !store().saved().advanced {
                 return refuse("Turn on Advanced first.".into());
@@ -5378,7 +5394,7 @@ fn handle_testing(method: &str, path: &str, body: &[u8], runner: Arc<LiveRunner>
         }
         ("POST", "/_nx_ui/testing/stop") => { testing.stop(); done() }
         ("POST", "/_nx_ui/testing/optimize/apply") => {
-            let Ok(t) = target else { return refuse("Connect the iPhone this recommendation is for.".into()) };
+            let Ok(t) = target else { return refuse("Connect the phone this recommendation is for.".into()) };
             // B76-06: the recommendation is checked first; then it is saved and Advanced turned on in
             // one write. A refused Apply changes nothing.
             match testing.apply_recommendation(v["id"].as_str().unwrap_or(""), &t) { Ok(()) => done(), Err(e) => refuse(e) }
@@ -5414,7 +5430,7 @@ fn start_zip_from_iphone(
     let Some(fname) = crate::pc_files::clean_name(&fname) else { return bad("That ZIP name can't be used on Windows.") };
     let dest = crate::pc_files::unique_in(&dir, &fname, false);
     let session = ReadSession::capture(ui, cfg, status, binding.as_deref());
-    let job = jobs.start("zip", &format!("Saving {} from your iPhone as {}", if items.len() == 1 { "1 item".to_string() } else { format!("{} items", items.len()) }, fname));
+    let job = jobs.start("zip", &format!("Saving {} from your phone as {}", if items.len() == 1 { "1 item".to_string() } else { format!("{} items", items.len()) }, fname));
     // Build 79 (NX079-06): each file goes straight from the iPhone's answer into the ZIP. Held back, the iPhone
     // closes that answer after three minutes and the whole ZIP is lost, so there is no Pause here.
     job.set_pause(crate::jobs::Pause::No);
@@ -5537,7 +5553,7 @@ mod answer_watch_tests {
         let tunnels = crate::phone_tunnel::PhoneTunnels::new();
         tunnels.use_trust_in_memory("AB:CD");
         let key = "k".repeat(43);
-        let pa = crate::phone_tunnel::PhoneInfo { id: "A".into(), name: "iPhone".into(), version: "2.0.76".into(), key: Some(key.clone()), cable: false };
+        let pa = crate::phone_tunnel::PhoneInfo { id: "A".into(), name: "Phone".into(), version: "2.0.76".into(), key: Some(key.clone()), cable: false };
         let pid = "pair-a-000000000000000000000021";
         tunnels.offer_pairing(pid, &pa).unwrap();
         tunnels.change_trust("approve", pid).unwrap();
@@ -6021,7 +6037,7 @@ mod tests {
                 ("POST", "/commit") => {
                     st.commits += 1;
                     if self.lose_first_commit && st.commits == 1 { return None; }
-                    if let Some(code) = self.commit_code { return Some((code, "The file changed on the iPhone.".into())); }
+                    if let Some(code) = self.commit_code { return Some((code, "The file changed on the phone.".into())); }
                     let want = head.lines().find_map(|l| l.strip_prefix("X-NX-SHA256: ")).unwrap_or("").trim().to_string();
                     let mut h = Sha256::new();
                     h.update(&st.data);
@@ -6334,7 +6350,7 @@ mod tests {
         use crate::optimize::Outcome;
         let r = |refused, switches| TrialReport { outcome: "failed", refused, switches, ..Default::default() };
         for code in [403, 404, 409, 507] {
-            assert_eq!(trial_unfinished(false, &r(Some(code), 0)), Outcome::Refused(format!("The iPhone refused the test copy (HTTP {code}).")));
+            assert_eq!(trial_unfinished(false, &r(Some(code), 0)), Outcome::Refused(format!("The phone refused the test copy (HTTP {code}).")));
         }
         for left_out in [trial_unfinished(true, &r(Some(403), 0)), trial_unfinished(false, &r(Some(403), 1)),
                          trial_unfinished(false, &r(Some(500), 0)), trial_unfinished(false, &r(None, 0))] {
@@ -6597,7 +6613,7 @@ mod tests {
         let p = progress.clone();
         let reporter = thread::spawn(move || report_progress_over(&connect, &|| "1234".into(), &p, Duration::from_millis(20), Duration::from_secs(5)));
         thread::sleep(Duration::from_millis(100));
-        assert_eq!(got.load(Ordering::SeqCst), 0, "nothing reaches the iPhone while its route is gone");
+        assert_eq!(got.load(Ordering::SeqCst), 0, "nothing reaches the phone while its route is gone");
         on_wifi.store(true, Ordering::SeqCst);
         // A busy machine may need longer than the 20 ms between two reports.
         let end = Instant::now() + Duration::from_secs(4);
@@ -6654,7 +6670,7 @@ mod tests {
         thread::sleep(Duration::from_millis(60));
         assert!(!save.lock().cancel);
         *answers.lock().unwrap() = Some((job.clone(), press.clone(), false));
-        b79_until("the iPhone's Cancel", || save.lock().cancel);
+        b79_until("the phone's Cancel", || save.lock().cancel);
         assert_eq!(save.lock().cancel_by, "iphone");
         b79_until("the press is given back", || heard(&format!("copying 1 {press} 0")) > 0);
         // The save ends. The iPhone doesn't get the last report at first, then says it has it.
@@ -6751,7 +6767,7 @@ mod tests {
             let r = b75_quick(IphoneLinkRouter::bind(&env, "1234", IphoneLink::Usb(7), &never, ""));
             env.cable.store(false, Ordering::SeqCst);
             let err = r.open().err().unwrap();
-            assert!(err.contains("different iPhone"), "{err}");
+            assert!(err.contains("different phone"), "{err}");
             assert_eq!(r.link(), IphoneLink::Usb(7));
         }
         // A different iPhone on the cable is not taken either.
@@ -8176,7 +8192,7 @@ mod tests {
         assert!(matches!(send_end(Err(SEND_CANCELLED.into()), 0), SendEnd::Cancelled));
         assert!(matches!(send_end(Err(SEND_CANCELLED.into()), 2), SendEnd::CancelledAfter(2)));
         // A refused or lost answer stays an error, even after Cancel was pressed.
-        assert!(matches!(send_end(Err("The iPhone's answer was cut off.".into()), 0), SendEnd::Failed(_)));
+        assert!(matches!(send_end(Err("The phone's answer was cut off.".into()), 0), SendEnd::Failed(_)));
     }
 
     #[test]
@@ -8199,6 +8215,22 @@ mod tests {
         h.insert("content-type".to_string(), "image/png".to_string());
         h.insert("content-length".to_string(), "10".to_string());
         assert_eq!(AnswerMeta::from_headers(200, &h).content_type.as_deref(), Some("image/png"));
+    }
+
+    #[test]
+    fn the_window_knows_what_kind_of_phone_it_is() {
+        let phone = |name: &str, cable| Some(crate::phone_tunnel::PresentPhone { id: "a".into(), name: name.into(), version: "1".into(), cable });
+        let on = |version: &str, features: &[&str], link| UsbStatusSnapshot {
+            state: "connected".into(), link, iphone_version: Some(version.into()),
+            phone: PhoneCaps { features: features.iter().map(|f| f.to_string()).collect(), ..Default::default() }, ..Default::default()
+        };
+        assert_eq!(phone_shown(&UsbStatusSnapshot::default(), phone("Redmi", false)), (String::new(), ""));
+        assert_eq!(phone_shown(&on("2.0.80", &["android"], "wifi"), phone("Redmi", false)), ("Redmi".into(), "android"));
+        assert_eq!(phone_shown(&on("0.1.84", &[], "wifi"), phone("Redmi", false)).1, "android");
+        assert_eq!(phone_shown(&on("2.0.80", &[], "wifi"), phone("Redmi", true)).1, "android");
+        assert_eq!(phone_shown(&on("2.0.80", &["photo-preview"], "wifi"), phone("Amine's iPhone", false)), ("Amine's iPhone".into(), "iphone"));
+        // Another phone on Wi-Fi isn't the one on the cable.
+        assert_eq!(phone_shown(&on("2.0.80", &[], "usb"), phone("Redmi", false)), (String::new(), "iphone"));
     }
 
     #[test]
@@ -8261,7 +8293,7 @@ mod tests {
             let st = phone.state.lock().unwrap();
             assert!(!st.failed.is_empty(), "a piece was refused once");
             assert_eq!(st.bench_removed, vec![encode_query_component("/t1")]);
-            assert_eq!(st.commits, 0, "nothing was kept on the iPhone");
+            assert_eq!(st.commits, 0, "nothing was kept on the phone");
         }
         drop(payload);
         let left: Vec<_> = fs::read_dir(&base).unwrap().flatten().map(|e| e.file_name()).collect();
@@ -8305,6 +8337,6 @@ mod tests {
         // Such a report has the PC's part only and says why.
         let pc = crate::report::PcFacts { version: "2.0.80".into(), system: "Windows build 26200".into(), battery: "no battery".into(), free_bytes: None, connection: "usb".into(), advanced: false, saved_settings: 0 };
         let (md, _) = crate::report::compose(&crate::report::Input { now_ms: 1, offset_min: 0, asker: crate::report::Asker::Pc, pc: &pc, pc_rows: &[], phone: None, phone_missing: short, records_file: None });
-        assert!(md.contains("Missing: iPhone: its answer was cut off. This report has the PC's part only."), "{md}");
+        assert!(md.contains("Missing: phone: its answer was cut off. This report has the PC's part only."), "{md}");
     }
 }

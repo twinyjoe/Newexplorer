@@ -249,8 +249,8 @@ pub fn limits_for(engine: &'static str, features: &dyn Fn(&str) -> bool) -> Limi
             not_offered: vec![("8 MiB pieces".into(), HEADROOM_REASON), ("6 connections".into(), HEADROOM_REASON)],
             fixed_reason: None,
         },
-        ENGINE_PC_UPLOAD_V2 => fixed("This iPhone's NewExplorer doesn't take files in pieces, so it uses the single-stream copy."),
-        ENGINE_PC_UPLOAD_V1 => fixed("Single-stream copy for an older iPhone app: nothing to tune."),
+        ENGINE_PC_UPLOAD_V2 => fixed("This phone's NewExplorer doesn't take files in pieces, so it uses the single-stream copy."),
+        ENGINE_PC_UPLOAD_V1 => fixed("Single-stream copy for an older phone app: nothing to tune."),
         ENGINE_PC_SAVE_STREAM => fixed("Save to PC reads one stream per file: nothing to tune here."),
         _ => fixed("This engine has no settings."),
     }
@@ -706,11 +706,11 @@ impl Store {
 
     fn checked_entry(scope: &Scope, limits: &Limits, peer_build: Option<u64>, profile: Profile, source: &'static str) -> Result<Entry, String> {
         if !valid_peer(&scope.peer) {
-            return Err("This iPhone has no id to keep settings for.".into());
+            return Err("This phone has no id to keep settings for.".into());
         }
         check_profile(limits, profile, scope.workload)?;
         if !profile.is_default() && peer_build.is_none() {
-            return Err("Update NewExplorer on the iPhone to keep settings for it.".into());
+            return Err("Update NewExplorer on the phone to keep settings for it.".into());
         }
         Ok(Entry { profile, source, peer_build, app_version: APP_VERSION.to_string() })
     }
@@ -772,12 +772,12 @@ pub fn check_profile(limits: &Limits, profile: Profile, workload: Workload) -> R
     }
     if let WorkerChoice::Fixed(n) = profile.workers {
         if !limits.workers.contains(&n) {
-            return Err(format!("{n} connections isn't a choice for this iPhone."));
+            return Err(format!("{n} connections isn't a choice for this phone."));
         }
     }
     match profile.chunk {
         ChunkChoice::Fixed(n) if !limits.chunks.contains(&n) => {
-            return Err("That piece size isn't a choice for this iPhone.".into());
+            return Err("That piece size isn't a choice for this phone.".into());
         }
         ChunkChoice::Adaptive if !limits.adaptive => return Err("Adaptive isn't available for this engine.".into()),
         _ => {}

@@ -1,10 +1,12 @@
 #!/bin/sh
-# Ends the engine of every user, so no old program goes on after an update or a removal. Settings stay.
+# Ends the engine and the window of every user, so no old program goes on after an update or a removal. Settings stay.
 set -e
 for exe in /proc/[0-9]*/exe; do
-    if [ "$(readlink "$exe" 2>/dev/null)" = /usr/lib/newexplorer-companion/newexplorer-companion ]; then
+    case "$(readlink "$exe" 2>/dev/null)" in
+    /usr/lib/newexplorer-companion/*)
         id=${exe#/proc/}
         kill -TERM "${id%/exe}" 2>/dev/null || true
-    fi
+        ;;
+    esac
 done
 exit 0

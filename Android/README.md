@@ -48,6 +48,6 @@ Phone and PC have to be in the same network.
 
 1. On the phone, tap **Connections** at the top, then **Open this phone on a PC**.
 2. Choose photos, files or both, and tap **Turn on**.
-3. In Companion, open **iPhone Files** or **Photos**. Companion calls every phone an iPhone.
+3. In Companion, open **Phone Files** or **Photos**. Companion before package `2.0.80+linux3` calls it **iPhone Files**.
 
 It stays on until you turn it off there or in the notification. After a restart of the phone, open the app once. With Companion 2.0.71 the PC can add files but not replace or delete any: that needs the newer Companion of this repository.

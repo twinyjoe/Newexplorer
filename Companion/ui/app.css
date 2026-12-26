@@ -170,7 +170,10 @@ a:focus-visible, button:focus-visible, .sw input:focus-visible + span,
               radial-gradient(ellipse at 15% 20%,#1455eb,#57caff 54%,#124ced 55%);
   box-shadow: 0 0 0 1px #8b9aa8, inset 0 1px 2px #fff8, 0 5px 8px #0350b43b;
 }
-.device::after { width: 9px; height: 3px; border-radius: 4px; top: 14px; background: #102140; }
+.device::after { width: 4px; height: 4px; border-radius: 50%; top: 15px; background: #102140; }
+/* Any phone: a small round camera and squarer corners. An iPhone has the wide one. */
+.device:not(.apple)::before { border-radius: 6px; background: linear-gradient(155deg,#a7f0d8,#38b6d8 45%,#2468dc 100%); }
+.device.apple::after { width: 9px; height: 3px; border-radius: 4px; top: 14px; }
 .drive svg { filter: drop-shadow(0 2px 2px #12497d12); }
 .row:hover { background: #acd6ff28; transform: translateX(2px); }
 .row.sel {

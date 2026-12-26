@@ -15,7 +15,7 @@ pub const DEFAULT_UPLOAD_CHUNK_SIZE: usize = 4 * 1024 * 1024;
 pub const MAX_UPLOAD_SESSIONS: usize = 64;
 const STALE_UPLOAD_TTL: Duration = Duration::from_secs(3600);
 /// Build 76 review (B76-03): why a commit or a download stopped after the sender's access was withdrawn.
-pub const WITHDRAWN: &str = "This iPhone's access to the PC was withdrawn. Nothing was published.";
+pub const WITHDRAWN: &str = "This phone's access to the PC was withdrawn. Nothing was published.";
 
 #[derive(Debug, Clone)]
 pub struct FsEntry {

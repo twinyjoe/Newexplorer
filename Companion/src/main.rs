@@ -94,7 +94,7 @@ fn print_help() {
            --disable-fast-extensions  Serve standard RFC 4918 WebDAV only (for A/B testing)\n\
            --ready-file <PATH>        Write PORT=<n> once listening (for automation/tests)\n\
            --usb-loopback-host <IP>   Use loopback TCP instead of usbmuxd (for automated tests)\n\
-           --usb-iphone-port <PORT>   Loopback iPhone server port (default: 27889)\n\
+           --usb-iphone-port <PORT>   Loopback phone server port (default: 27889)\n\
            --usb-reverse-port <PORT>  Loopback reverse tunnel port (default: 27890)\n\
            -v, --version              Print version\n\
            -h, --help                 Print this help"

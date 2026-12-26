@@ -200,6 +200,7 @@ class MainActivity : Activity() {
         app.work.watcher = ::work
         app.work.changed = { app.panes.forEach { it.load() } }
         app.cable.look()
+        app.cable.offer = { actions.connections.access(it) }
         app.access.refresh(retry = true)
         // Android's page for access to all files gives no answer, so it is checked on the way back.
         val access = app.places.allowed
@@ -214,6 +215,7 @@ class MainActivity : Activity() {
 
     override fun onPause() {
         app.work.watcher = null
+        app.cable.offer = null
         super.onPause()
     }
 

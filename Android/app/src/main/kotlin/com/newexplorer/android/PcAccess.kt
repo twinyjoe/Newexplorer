@@ -52,6 +52,13 @@ class PcAccess(private val app: App) {
         }
     }
 
+    /** For the PC on the cable. */
+    fun standing(server: Server) = when {
+        app.servers.all.none { it.id == server.id && it.opens } -> "off"
+        server.id in held -> "refused"
+        else -> "on"
+    }
+
     fun turn(server: Server, on: Boolean) {
         val now = app.servers.all.firstOrNull { it.id == server.id } ?: return
         app.servers.save(now.copy(opens = on))
@@ -78,6 +85,7 @@ class PcAccess(private val app: App) {
             if (now == null) { if (server.id !in held) start(server) } else if (retry) now.link.retry()
         }
         service(wanted.isNotEmpty())
+        app.cable.shares()
         watcher?.invoke()
     }
 
@@ -140,6 +148,7 @@ class PcAccess(private val app: App) {
     private fun turnedAway(server: Server) {
         running -= server.id
         held[server.id] = "“${server.name}” doesn’t let this phone in. If it was disconnected there, press Connect for it in NewExplorer Companion. Otherwise pair again."
+        app.cable.shares()
         later(60_000) { if (held.remove(server.id) != null) refresh() }
     }
 
@@ -192,10 +201,18 @@ class PcService : Service() {
         getSystemService(NotificationManager::class.java)
             .createNotificationChannel(NotificationChannel(CHANNEL, getString(R.string.channel_pc), NotificationManager.IMPORTANCE_LOW))
         val shown = notification(app)
-        if (Build.VERSION.SDK_INT >= 29) startForeground(NUMBER, shown, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC) else startForeground(NUMBER, shown)
+        val may = runCatching {
+            if (Build.VERSION.SDK_INT >= 29) startForeground(NUMBER, shown, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC) else startForeground(NUMBER, shown)
+        }.isSuccess
+        // Android ended the app to save power and starts the service again. The PC finds the phone again without a tap.
+        if (intent == null) {
+            if (!may) return START_NOT_STICKY.also { finish() }
+            app.cable.look(ask = false)
+            app.access.refresh()
+        }
         if (intent?.action == OFF) app.access.on.forEach { app.access.turn(it, false) }
         if (app.access.on.isEmpty()) finish()
-        return START_NOT_STICKY
+        return if (app.access.on.isEmpty()) START_NOT_STICKY else START_STICKY
     }
 
     companion object {

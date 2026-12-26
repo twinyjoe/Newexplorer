@@ -1,6 +1,15 @@
 #!/bin/sh
-# A phone that is plugged in already gets the new rule too.
+# Ends what still runs of the version before, whose own script left its window open: it would show the old page. Then a phone
+# that is plugged in already gets the new rule too.
 set -e
+for exe in /proc/[0-9]*/exe; do
+    case "$(readlink "$exe" 2>/dev/null)" in
+    "/usr/lib/newexplorer-companion/"*" (deleted)")
+        id=${exe#/proc/}
+        kill -TERM "${id%/exe}" 2>/dev/null || true
+        ;;
+    esac
+done
 if [ "$1" = configure ] && [ -d /run/udev ]; then
     udevadm control --reload || true
     udevadm trigger --subsystem-match=usb --action=change || true

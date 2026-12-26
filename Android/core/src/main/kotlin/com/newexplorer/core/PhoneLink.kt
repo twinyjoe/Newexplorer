@@ -134,7 +134,8 @@ class PhoneLink(
             }
             val why = when (problem) {
                 is ExplorerError -> problem.message!!
-                else -> "The PC can’t be reached. It has to be on, on the same Wi-Fi, with “Share over Wi-Fi” on in NewExplorer Companion."
+                // The cable itself works, so Wi-Fi isn't what is missing. The kind of the problem is for whoever looks into it.
+                else -> if (Cable.reaches(fingerprint)) "The PC is on the USB cable but didn’t take the connection (${problem.javaClass.simpleName}). It’s tried again." else "The PC can’t be reached. It has to be on, on the same Wi-Fi, with “Share over Wi-Fi” on in NewExplorer Companion."
             }
             // It ended because the way changed, so the new one is tried at once.
             if (synchronized(gate) { round != before }) continue

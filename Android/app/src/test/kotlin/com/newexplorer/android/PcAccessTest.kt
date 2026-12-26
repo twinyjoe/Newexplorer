@@ -177,6 +177,63 @@ class PcAccessTest {
         }
     }
 
+    /** What happened on the first real phone: the cable worked, and nobody said that opening the phone was off. */
+    @Test fun offersToTurnItOnOverTheCable() {
+        val cable = FakeCable { input, output -> main { app.cable.begin(input, output) {} } }
+        try {
+            pc = RealCompanion.start("NX_COMPANION", temporary.root, temporary.newFolder("pc"), "--cable-loopback", "${cable.port}")
+            val screen = Screen(MainActivity::class.java)
+            screen.pair(approve = true)
+            screen.tap("Close")
+            fun note() = (pc.window("GET", "/_nx_ui/status").json["cable"] as Map<*, *>)["note"].toString()
+            cable.plugIn()
+            screen.waitFor("Off. The PC can’t open this phone.")
+            screen.until("the PC to say what to press") { "doesn't let this PC open its files" in note() }
+            screen.tap("Turn on")
+            screen.waitFor("can open this phone now, over the USB cable.")
+            screen.until("the PC to be content") { note() == "" && phone("GET", "photos/albums").code == 200 }
+            screen.tap("Turn off")
+            screen.until("the PC to say it again") { "doesn't let this PC open its files" in note() }
+            screen.tap("Close")
+            // It was asked once. From now on only the line says it.
+            cable.pullOut()
+            screen.until("the end of the cable") { app.cable.pc == null }
+            cable.plugIn()
+            screen.waitFor("It can’t open this phone, because that is off.")
+        } finally {
+            cable.close()
+        }
+    }
+
+    /** Nothing but the person turns it off: not starting again, not pairing again, not a new name. */
+    @Test fun staysOn() {
+        pc = RealCompanion.start("NX_COMPANION", temporary.root, temporary.newFolder("pc"))
+        val screen = Screen(MainActivity::class.java)
+        screen.pair(approve = true)
+        screen.tap("Turn on")
+        screen.waitFor("can open this phone now")
+        screen.tap("Close")
+        val id = app.servers.all.single().id
+        fun press(action: String) {
+            val pairing = Regex("\"pairing_id\":\"([^\"]+)\"[^}]*\"state\":\"pending\"|\"pairing_id\":\"([^\"]+)\"").findAll(pc.window("GET", "/_nx_ui/trust").text)
+                .map { it.groupValues.drop(1).first(String::isNotEmpty) }.toList()
+            pairing.forEach { pc.window("POST", "/_nx_ui/trust", mapOf("action" to action, "pairing_id" to it)) }
+        }
+        press("revoke")
+        screen.until("the PC to turn the phone away") { app.access.line(app.servers.all.single()).contains("doesn’t let this phone in") }
+        screen.tap("Connections")
+        screen.tap("Enter the PC’s address")
+        screen.type("Address in Companion’s settings", pc.address)
+        screen.type("Password, such as K7JK-8BAZ-577T", pc.token)
+        screen.tap("Connect")
+        screen.tap("Trust")
+        screen.waitFor("Waiting for the PC")
+        press("approve")
+        screen.waitFor("can open this phone now")
+        assertEquals(id, app.servers.all.single().id)
+        assertTrue(Servers(app, app.lock).all.single().opens)
+    }
+
     /** Android's own part: the PC shows up as an accessory, and the person is asked once. */
     @Test fun takesOnlyThisPcFromAndroid() {
         val manager = app.getSystemService(UsbManager::class.java)

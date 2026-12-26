@@ -136,12 +136,12 @@ pub enum TrustError {
 impl TrustError {
     pub fn message(self) -> &'static str {
         match self {
-            TrustError::Refused => "This pairing was revoked or declined. Start pairing again on the iPhone.",
+            TrustError::Refused => "This pairing was revoked or declined. Start pairing again on the phone.",
             TrustError::Unknown => "This device is no longer listed. Refresh the list.",
             TrustError::Invalid => "That can't be done for this device now.",
             TrustError::Full => "Too many devices are listed. Forget one you no longer use first.",
             TrustError::NotSaved => "Windows couldn't keep the device keys safely, so nothing was changed.",
-            TrustError::HeldNotSaved => "Done for now, but Windows couldn't save the change. If this iPhone shows as trusted again after the Companion restarts, do it again.",
+            TrustError::HeldNotSaved => "Done for now, but Windows couldn't save the change. If this phone shows as trusted again after the Companion restarts, do it again.",
         }
     }
 }
@@ -360,7 +360,7 @@ impl TrustStore {
             }
         }
         if !self.held.is_empty() {
-            self.notice = Some("The saved device keys couldn't be read on this Windows account. They are kept, and work again if Windows can read them later. To use an iPhone now, pair it again.");
+            self.notice = Some("The saved device keys couldn't be read on this Windows account. They are kept, and work again if Windows can read them later. To use a phone now, pair it again.");
         }
         self.tombstones = v["tombstones"]
             .as_array()
@@ -388,7 +388,7 @@ impl TrustStore {
             let mut device = Device {
                 pairing_id,
                 phone_id,
-                name: d["name"].as_str().unwrap_or("iPhone").to_string(),
+                name: d["name"].as_str().unwrap_or("Phone").to_string(),
                 state,
                 revoked_by,
                 peer_confirmed: d["peer_confirmed"].as_bool().unwrap_or(false),
@@ -432,7 +432,7 @@ impl TrustStore {
             self.devices.push(Device {
                 pairing_id: format!("legacy-{}", &tomb("legacy", &phone_id)[..24]),
                 phone_id,
-                name: p["name"].as_str().unwrap_or("iPhone").to_string(),
+                name: p["name"].as_str().unwrap_or("Phone").to_string(),
                 state: PairState::Legacy,
                 revoked_by: None,
                 peer_confirmed: true,

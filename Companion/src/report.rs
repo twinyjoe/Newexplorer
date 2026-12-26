@@ -440,7 +440,7 @@ fn is_phone(r: &Value) -> bool {
 }
 
 fn side(r: &Value) -> &'static str {
-    if is_phone(r) { "iPhone" } else { "PC" }
+    if is_phone(r) { "Phone" } else { "PC" }
 }
 
 fn stage(r: &Value) -> &str {
@@ -595,10 +595,10 @@ pub fn compose(input: &Input) -> (String, String) {
         "Made {} ({}), asked {}.\n",
         date_time(input.now_ms, off),
         offset_text(off),
-        match input.asker { Asker::Pc => "in NewExplorer Companion on the PC", Asker::Iphone => "in NewExplorer on the iPhone" }
+        match input.asker { Asker::Pc => "in NewExplorer Companion on the PC", Asker::Iphone => "in NewExplorer on the phone" }
     ));
     match (input.phone, input.phone_missing) {
-        (None, why) => head.push_str(&format!("Missing: iPhone: {}. This report has the PC's part only.\n", why.unwrap_or("not connected"))),
+        (None, why) => head.push_str(&format!("Missing: phone: {}. This report has the PC's part only.\n", why.unwrap_or("not connected"))),
         (Some(_), _) => head.push_str("Missing: nothing.\n"),
     }
 
@@ -638,7 +638,7 @@ pub fn compose(input: &Input) -> (String, String) {
         ("Records", if phone_present { format!("{phone_count}{}", pn("records_left_out").filter(|n| *n > 0).map(|n| format!(" ({n} older left out)")).unwrap_or_default()) } else { dash() }, pc_count.to_string()),
         ("Crash reports", if phone_present { pn("crash_reports").map(|n| n.to_string()).unwrap_or_else(|| "not known".into()) } else { dash() }, "-".into()),
     ];
-    head.push_str("\n| | iPhone | PC |\n| --- | --- | --- |\n");
+    head.push_str("\n| | Phone | PC |\n| --- | --- | --- |\n");
     for (name, phone, pc) in table {
         head.push_str(&format!("| {name} | {} | {} |\n", cell(&phone), cell(&pc)));
     }
@@ -722,7 +722,7 @@ pub fn compose(input: &Input) -> (String, String) {
             } else {
                 num(r, "chunk").map(|c| setting_text(c as u64, num(r, "workers").unwrap_or(0.0) as u64))
             };
-            head.push_str(&format!("\nLast search: {} on the {}{}{}.\n", reason, side(r),
+            head.push_str(&format!("\nLast search: {} on the {}{}{}.\n", reason, if is_phone(r) { "phone" } else { "PC" },
                 kbs.map(|k| format!(", measured {:.2} MB/s", k / 1000.0)).unwrap_or_default(),
                 chosen.map(|c| format!(": {c}")).unwrap_or_default()))
         }
@@ -1074,7 +1074,7 @@ mod tests {
         let kept = crate::nxlog::clean_phone_line(&phone_line("x", 1, 1, json!({ "other": "word", "n": -1001, "ok": true, "none": null }))).unwrap();
         assert!(!kept.contains("other") && kept.contains(r#""n":-1001"#) && kept.contains(r#""ok":true"#) && kept.contains(r#""none":null"#), "{kept}");
         assert!(crate::nxlog::clean_phone_line(&phone_line("x", 1, 1, json!({}))).is_some());
-        assert!(crate::nxlog::clean_phone_line(&json!({ "schema": 72, "component": "engine", "utc_ms": 1, "seq": 1 }).to_string()).is_none(), "only the iPhone's records");
+        assert!(crate::nxlog::clean_phone_line(&json!({ "schema": 72, "component": "engine", "utc_ms": 1, "seq": 1 }).to_string()).is_none(), "only the phone's records");
     }
 
     #[test]
@@ -1099,7 +1099,7 @@ mod tests {
         assert_eq!(names.len(), 4, "{names:?}");
         assert!(!names.iter().any(|n| n.contains(".tmp")), "{names:?}");
         let text = fs::read_to_string(gone.join(SUBFOLDER).join(LATEST)).unwrap();
-        assert!(text.contains("Missing: iPhone: not connected."), "{text}");
+        assert!(text.contains("Missing: phone: not connected."), "{text}");
         // Gone again (Google Drive not running): 409 folder_missing, and nothing is made.
         fs::remove_dir_all(&gone).unwrap();
         let (code, v) = make_at(Asker::Iphone, &pc(), &[], Err("x"), &store, 1_766_400_100_000, 60);
@@ -1202,7 +1202,7 @@ mod tests {
         assert!(md.contains("UTC-05:00"));
         // The newest lines are kept and the oldest dropped.
         let newest = clock(10_000 + 2999 * 20 + 1, -300);
-        assert!(md.contains(&format!("{newest} iPhone transfer_error code=-1001 item=1 op=a1b2c3d4")), "the example shape");
+        assert!(md.contains(&format!("{newest} Phone transfer_error code=-1001 item=1 op=a1b2c3d4")), "the example shape");
         assert!(!md.contains(&format!("{} PC phone_send", clock(10_000, -300))));
         // Every record is in the records file, by time.
         let times: Vec<u64> = records.lines().map(|l| serde_json::from_str::<Value>(l).unwrap()["utc_ms"].as_u64().unwrap()).collect();
@@ -1226,7 +1226,7 @@ mod tests {
         lost["dropped"] = json!(3);
         rows.push(lost);
         let (md, _) = compose(&Input { now_ms: 5000, offset_min: 0, asker: Asker::Pc, pc: &pc(), pc_rows: &rows, phone: None, phone_missing: Some("not connected"), records_file: Some("x-records.txt") });
-        assert!(md.contains("Missing: iPhone: not connected."));
+        assert!(md.contains("Missing: phone: not connected."));
         assert!(md.contains("| 00:00:01.000 | pc | to_iphone | done | 64.0 MB | 8.0 | 8.00 | usb_wifi | 2 | 1 | 0 | default · 4 MiB × 4 | - |"), "{md}");
         assert!(md.contains("| PC | transfer_timing failed |"));
         assert!(md.contains("| PC | panic | line 42 |"));
@@ -1305,7 +1305,7 @@ mod tests {
         assert!(copies.contains("1 found") && copies.contains("| 5.0 MB |"), "{copies}");
         assert!(tests.contains("20 test runs found"), "{tests}");
         assert_eq!(tests.matches("| small_batch | 8 MB × 4 | done |").count(), 20, "{tests}");
-        assert!(tests.contains("Last search: recommend on the iPhone, measured 23.40 MB/s: 8 MB × 4."), "{tests}");
+        assert!(tests.contains("Last search: recommend on the phone, measured 23.40 MB/s: 8 MB × 4."), "{tests}");
         assert!(md.contains("is in `NewExplorer-report-20261222-114040-records.txt` in the same folder."), "{md}");
         // The PC's own recommendation, newer than the iPhone's.
         let pcr = [pc_row("optimize_end", 9_500, 1, json!({ "reason": "recommend", "runs": 9, "speed_kbs": 41_000, "chunk": 2_097_152, "workers": 2, "adaptive": false })),];

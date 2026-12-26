@@ -43,7 +43,7 @@ impl std::fmt::Display for UsbError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             UsbError::NoDriver(msg) => write!(f, "{msg}"),
-            UsbError::PortRefused(code) => write!(f, "iPhone USB mode not open (code {code})"),
+            UsbError::PortRefused(code) => write!(f, "Phone USB mode not open (code {code})"),
             UsbError::Protocol(msg) => write!(f, "usbmuxd protocol error: {msg}"),
             UsbError::Io(e) => write!(f, "{e}"),
         }

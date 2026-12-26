@@ -687,7 +687,7 @@ pub fn phone_info(id: Option<&str>, name: Option<&str>, version: Option<&str>) -
     if id.is_empty() {
         return None;
     }
-    let name = name.map(|n| clean(n, 80)).filter(|n| !n.is_empty()).unwrap_or_else(|| "iPhone".to_string());
+    let name = name.map(|n| clean(n, 80)).filter(|n| !n.is_empty()).unwrap_or_else(|| "Phone".to_string());
     let version = version.map(|v| clean(v, 24)).unwrap_or_default();
     Some(PhoneInfo { id, name, version, key: None, cable: false })
 }
@@ -1358,7 +1358,7 @@ mod tests {
         assert_eq!(info.name, "Amine\u{2019}s iPhone");
         assert!(phone_info(None, Some("x"), None).is_none());
         assert!(phone_info(Some(" "), None, None).is_none());
-        assert_eq!(phone_info(Some("a"), None, None).unwrap().name, "iPhone");
+        assert_eq!(phone_info(Some("a"), None, None).unwrap().name, "Phone");
     }
 
     /// Build 76 review (B76-11): two iPhones with the same name. A request goes to the iPhone picked by
@@ -1413,7 +1413,7 @@ mod tests {
         let mut probe = [0u8; 1];
         busy_theirs.set_read_timeout(Some(Duration::from_secs(2))).unwrap();
         assert!(matches!(busy_theirs.read(&mut probe), Ok(0) | Err(_)), "A's busy connection is ended");
-        assert!(tunnels.untrack(99), "its end is a revocation, not the iPhone being seen");
+        assert!(tunnels.untrack(99), "its end is a revocation, not the phone being seen");
         assert!(matches!(asks_a1.recv_timeout(Duration::from_millis(200)), Err(RecvTimeoutError::Disconnected)));
         assert!(matches!(asks_a2.recv_timeout(Duration::from_millis(200)), Err(RecvTimeoutError::Disconnected)));
         // B keeps its key and shows as connected.

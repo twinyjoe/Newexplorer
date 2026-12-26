@@ -128,6 +128,7 @@
 26 android/content/Intent.addFlags(I)Landroid/content/Intent;
 26 android/content/Intent.createChooser(Landroid/content/Intent;Ljava/lang/CharSequence;)Landroid/content/Intent;
 26 android/content/Intent.getAction()Ljava/lang/String;
+26 android/content/Intent.getBooleanExtra(Ljava/lang/String;Z)Z
 26 android/content/Intent.getDataString()Ljava/lang/String;
 26 android/content/Intent.getStringExtra(Ljava/lang/String;)Ljava/lang/String;
 26 android/content/Intent.putExtra(Ljava/lang/String;Landroid/os/Parcelable;)Landroid/content/Intent;
@@ -148,10 +149,12 @@
 26 android/content/SharedPreferences$Editor.putBoolean(Ljava/lang/String;Z)Landroid/content/SharedPreferences$Editor;
 26 android/content/SharedPreferences$Editor.putInt(Ljava/lang/String;I)Landroid/content/SharedPreferences$Editor;
 26 android/content/SharedPreferences$Editor.putString(Ljava/lang/String;Ljava/lang/String;)Landroid/content/SharedPreferences$Editor;
+26 android/content/SharedPreferences$Editor.putStringSet(Ljava/lang/String;Ljava/util/Set;)Landroid/content/SharedPreferences$Editor;
 26 android/content/SharedPreferences.edit()Landroid/content/SharedPreferences$Editor;
 26 android/content/SharedPreferences.getBoolean(Ljava/lang/String;Z)Z
 26 android/content/SharedPreferences.getInt(Ljava/lang/String;I)I
 26 android/content/SharedPreferences.getString(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
+26 android/content/SharedPreferences.getStringSet(Ljava/lang/String;Ljava/util/Set;)Ljava/util/Set;
 26 android/content/pm/PackageInfo
 26 android/content/pm/PackageInfo.versionName:Ljava/lang/String;
 26 android/content/pm/PackageManager

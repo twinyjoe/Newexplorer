@@ -220,12 +220,12 @@ impl Testing {
         let target = runner.target()?;
         if target.route != route {
             return Err(match route {
-                Route::Wifi => "The iPhone is connected by cable now. Unplug the cable to test Wi-Fi.".into(),
-                Route::Usb => "The iPhone is on Wi-Fi now. Connect the cable to test USB.".into(),
+                Route::Wifi => "The phone is connected by cable now. Unplug the cable to test Wi-Fi.".into(),
+                Route::Usb => "The phone is on Wi-Fi now. Connect the cable to test USB.".into(),
             });
         }
         if target.limits.fixed_reason.is_some() {
-            return Err("This iPhone doesn't take files in pieces, so there's nothing to test or tune. Update NewExplorer on the iPhone.".into());
+            return Err("This phone doesn't take files in pieces, so there's nothing to test or tune. Update NewExplorer on the phone.".into());
         }
         if self.busy() {
             return Err("A test is already running.".into());
@@ -261,7 +261,7 @@ impl Testing {
             Ok(p) => p,
             Err(why) => return fail(&why),
         };
-        self.say(id, "Opening the test folder on the iPhone");
+        self.say(id, "Opening the test folder on the phone");
         let session = match runner.begin(spec.total()) {
             Ok(s) => s,
             Err(why) => return fail(&why),
@@ -351,7 +351,7 @@ impl Testing {
         let Some(dir) = runner.base() else { return fail("Tests aren't available on this PC.") };
         // The test files of each workload, made the first time a run needs them.
         let mut payloads: Vec<Payload> = Vec::new();
-        self.say(id, "Opening the test folder on the iPhone");
+        self.say(id, "Opening the test folder on the phone");
         let session = match runner.begin(screen.total().max(confirm.total()).max(small_quick.total()).max(small_confirm.total())) {
             Ok(s) => s,
             Err(why) => return fail(&why),
@@ -460,10 +460,10 @@ impl Testing {
             return Err("Wait for the test to finish.".into());
         }
         if target.peer != rec.scope.peer || target.route != rec.scope.route || target.limits != rec.limits {
-            return Err("A different iPhone or connection is in use now. Run Auto optimize again.".into());
+            return Err("A different phone or connection is in use now. Run Auto optimize again.".into());
         }
         if target.peer_build != rec.peer_build {
-            return Err("NewExplorer on the iPhone was updated since the test. Run Auto optimize again.".into());
+            return Err("NewExplorer on the phone was updated since the test. Run Auto optimize again.".into());
         }
         crate::tuning::store().apply_and_enable(&rec.scope, &rec.limits, rec.peer_build, rec.baseline, rec.profile, "optimized")?;
         self.lock().recommendation = None;
@@ -545,7 +545,7 @@ mod tests {
                 return TrialRun { outcome: Outcome::IntegrityFailed, bytes: 0, secs: 1.0, audited: None };
             }
             if self.refused.load(Ordering::Relaxed) {
-                return TrialRun { outcome: Outcome::Refused("The iPhone refused the test copy (HTTP 403).".into()), bytes: 0, secs: 0.1, audited: None };
+                return TrialRun { outcome: Outcome::Refused("The phone refused the test copy (HTTP 403).".into()), bytes: 0, secs: 0.1, audited: None };
             }
             if self.excluded.load(Ordering::Relaxed) {
                 return TrialRun { outcome: Outcome::Excluded("Pressure".into()), bytes: payload.spec.total(), secs: 1.0, audited: Some(Instant::now()) };
@@ -619,7 +619,7 @@ mod tests {
         t.start_bench(r.clone(), "screen_one", Route::Usb, None).unwrap();
         wait(&t);
         let v = t.json();
-        assert_eq!((v["last"]["result"].as_str(), v["last"]["why"].as_str()), (Some("failed"), Some("The iPhone refused the test copy (HTTP 403).")));
+        assert_eq!((v["last"]["result"].as_str(), v["last"]["why"].as_str()), (Some("failed"), Some("The phone refused the test copy (HTTP 403).")));
         t.start_optimize(r.clone(), "screen_batch", Route::Usb).unwrap();
         wait(&t);
         let v = t.json();

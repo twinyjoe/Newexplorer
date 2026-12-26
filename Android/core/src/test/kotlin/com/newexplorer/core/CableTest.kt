@@ -103,6 +103,20 @@ class CablePhoneTest : CableRules() {
         assertFalse(File(onPc, "big.bin").exists())
     }
 
+    /** The cable alone shows no files. The PC's window has to say what is missing, and stop saying it. */
+    @Test fun thePcSaysWhyItSeesNoFiles() {
+        onCable()
+        fun note() = (status()["cable"] as Map<*, *>)["note"].toString()
+        for ((word, says) in listOf("off" to "then Turn on.", "unpaired" to "isn't paired", "refused" to "Manage trust")) {
+            links.last().shares(word)
+            until("The PC doesn't say it: $word") { says in note() }
+        }
+        links.last().shares("on")
+        until("The PC still says it") { note() == "" }
+        connected()
+        until("The PC has no name for the phone") { status().let { it["phone_kind"] == "android" && it["phone_name"] != "" && note() == "" } }
+    }
+
     @Test fun startingTheAppAgainStartsTheCableAgain() {
         connected()
         assertEquals(true, (status()["cable"] as Map<*, *>)["used"])

@@ -638,9 +638,9 @@ mod tests {
     fn b79_a_refused_test_ends_the_series_after_one_run() {
         let l = v2();
         let mut opt = Optimizer::new(Profile::DEFAULT, candidates(&l, Profile::DEFAULT, 16 * MIB, 32));
-        assert_eq!(drive(&mut opt, &|_, _| Outcome::Refused("The iPhone refused the test copy (HTTP 403).".into())), 1);
+        assert_eq!(drive(&mut opt, &|_, _| Outcome::Refused("The phone refused the test copy (HTTP 403).".into())), 1);
         let Some(Ending::Failed(why)) = opt.ending() else { panic!("{:?}", opt.ending()) };
-        assert!(why.starts_with("The iPhone refused the test copy (HTTP 403).") && why.contains("Nothing is recommended"));
+        assert!(why.starts_with("The phone refused the test copy (HTTP 403).") && why.contains("Nothing is recommended"));
 
         let mut opt = Optimizer::new(Profile::DEFAULT, candidates(&l, Profile::DEFAULT, 16 * MIB, 32));
         let quick = opt.screen.len() as u32;
@@ -973,7 +973,7 @@ mod tests {
         let phone = include_str!("../../App/TransferBench.swift");
         for words in [CURRENT_NO_GOOD, "This connection is too slow for the test (", " MB/s), and these settings can't make it faster. Use the USB cable or better Wi-Fi.",
                       "Measuring the speed · 16 MB · ", " · about ", " min left", " · confirming", " · quick", "Run "] {
-            assert!(phone.contains(words), "the iPhone doesn't say: {words}");
+            assert!(phone.contains(words), "the phone doesn't say: {words}");
         }
         for (name, value) in [("tooSlowBelow", TOO_SLOW_BELOW), ("smallBelow", SMALL_BELOW), ("secondsPerRun", SECONDS_PER_RUN)] {
             assert!(phone.contains(&format!("static let {name}: Double = {value:.0}")) || phone.contains(&format!("static let {name}: Double = {}", value as u64)), "{name}");

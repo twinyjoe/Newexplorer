@@ -54,7 +54,7 @@ class Connections(private val screen: MainActivity, private val actions: Actions
         fun isOn() = app.servers.all.firstOrNull { it.id == server.id }?.opens == true
         val shown = dialog(screen, "Open this phone on “${server.name}”", null, page(screen) {
             addView(state)
-            addView(label(context, "NewExplorer Companion on the PC then shows this phone over Wi-Fi, on its pages for an iPhone. " +
+            addView(label(context, "NewExplorer Companion on the PC then shows this phone’s photos and files, over Wi-Fi or a USB cable. " +
                 "Whoever sits at the PC can open, copy, add, replace, rename and delete files here until you turn this off.", 15f))
             addView(check(context, "Photos and videos", settings.sharesPhotos) {
                 settings.sharesPhotos = it
@@ -100,7 +100,7 @@ class Connections(private val screen: MainActivity, private val actions: Actions
         Choice(R.drawable.ic_edit, "Rename in list") {
             ask(screen, "Name in the list", "Name", server.name, "Save") { typed ->
                 if (typed.isBlank()) "Enter a name." else null.also {
-                    app.servers.save(server.copy(name = typed.trim()))
+                    app.servers.save((app.servers.all.firstOrNull { it.id == server.id } ?: server).copy(name = typed.trim()))
                     app.panes.forEach { if (it.location.isHome) it.load() }
                 }
             }
@@ -148,7 +148,7 @@ class Connections(private val screen: MainActivity, private val actions: Actions
         }) { backend: Backend ->
             if (save) {
                 app.servers.save(server)
-                app.access.refresh()
+                app.access.refresh(retry = true)
             }
             pane.open(Location(backend))
             then()
@@ -289,7 +289,9 @@ class Connections(private val screen: MainActivity, private val actions: Actions
     /** A code was scanned or typed: the phone asks the PC to trust it, and shows the digits to compare. */
     fun found(pane: Pane, code: PairingLink) {
         val known = app.servers.all.firstOrNull { it.kind == Server.Kind.COMPANION && it.trust?.let { pin -> com.newexplorer.core.Fingerprint.same(pin, code.fingerprint) } == true }
-        val server = Server(Server.Kind.COMPANION, code.pcName, code.address, secret = code.token, trust = code.fingerprint, id = known?.id ?: com.newexplorer.core.Journal.newId())
+        val server = Server(Server.Kind.COMPANION, code.pcName, code.address, secret = code.token, trust = code.fingerprint, id = known?.id ?: com.newexplorer.core.Journal.newId(),
+            // Pairing again with the same PC doesn't take back what the person allowed it.
+            opens = known?.opens == true)
         pair(pane, server)
     }
 

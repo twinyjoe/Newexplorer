@@ -13,7 +13,7 @@ use std::collections::{HashMap, HashSet, VecDeque};
 use std::io::{self, Read, Write};
 use std::net::{Shutdown, SocketAddr, TcpStream};
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -30,6 +30,14 @@ const MOST_CONNECTIONS: usize = 64;
 const PING: Duration = Duration::from_secs(5);
 /// Nothing heard for this long: the app on the phone is gone, and it's asked to begin again.
 const SILENCE: Duration = Duration::from_secs(20);
+
+/// How long the app may take before the window says what to do.
+const PATIENCE: Duration = Duration::from_secs(12);
+const NO_APP: &str = "The phone is on the cable, but NewExplorer on it doesn't answer. Open NewExplorer on the phone and allow the cable when it asks.";
+
+/// How long the phone's own connections may take on a cable that works. Its app makes them at once.
+const JOINING: Duration = Duration::from_secs(5);
+const HOW_ON: &str = "open NewExplorer on the phone, tap the link at the top, then Open this phone on a PC, then Turn on.";
 
 const HELLO: u8 = 0;
 const OPEN: u8 = 1;
@@ -95,8 +103,11 @@ fn hub() -> &'static Hub {
 
 pub(crate) fn show(stage: Stage, phone: &str, note: &str) {
     let mut now = held(&hub().shown);
-    if now.stage != stage {
-        crate::nxlog::log(&format!("USB cable to an Android phone: {stage:?}"));
+    if now.stage == stage && now.note == note && now.phone == phone {
+        return;
+    }
+    if now.stage != stage || !note.is_empty() {
+        crate::nxlog::log(&format!("USB cable to an Android phone: {stage:?}{}{note}", if note.is_empty() { "" } else { ". " }));
     }
     *now = Shown { stage, phone: phone.to_string(), note: note.to_string() };
 }
@@ -112,7 +123,14 @@ pub fn status(tunnels: &crate::phone_tunnel::PhoneTunnels) -> serde_json::Value 
         Stage::Failed => "failed",
     };
     let used = now.stage == Stage::On && tunnels.present_phone().is_some_and(|p| p.cable);
-    serde_json::json!({ "stage": stage, "phone": now.phone, "note": now.note, "used": used })
+    serde_json::json!({ "stage": stage, "phone": now.phone, "note": now.note, "used": used, "page": page() })
+}
+
+/// Changes with the page of the window, so one that stayed open during an update knows that it's old.
+fn page() -> u32 {
+    static PAGE: OnceLock<u32> = OnceLock::new();
+    // FNV-1a. Nobody has to be kept from making two pages with the same number.
+    *PAGE.get_or_init(|| crate::usb_bridge::page_bytes().iter().fold(0x811c9dc5, |h, b| (h ^ *b as u32).wrapping_mul(0x01000193)))
 }
 
 /// Someone chose the cable, or Wi-Fi instead, in the window.
@@ -174,8 +192,49 @@ impl Line {
     }
 }
 
+/// What the phone's app says about its files, in its HELLO. It says it again when that changes.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+enum Share {
+    /// Phone app 0.1.84 doesn't say.
+    #[default]
+    Unsaid,
+    /// This PC may open the phone, and the app connects for that.
+    On,
+    /// The person didn't turn it on.
+    Off,
+    /// The phone never paired with this PC, or forgot it.
+    Unpaired,
+    /// This PC turned the phone's connections away.
+    Refused,
+}
+
+fn share_of(hello: &[u8]) -> Share {
+    let said = serde_json::from_slice::<serde_json::Value>(hello).unwrap_or_default();
+    match said["share"].as_str() {
+        Some("on") => Share::On,
+        Some("off") => Share::Off,
+        Some("unpaired") => Share::Unpaired,
+        Some("refused") => Share::Refused,
+        _ => Share::Unsaid,
+    }
+}
+
+/// For a cable that works while none of the phone's connections is here: what is missing, and what to press.
+fn missing(share: Share) -> String {
+    match share {
+        Share::Off => format!("The cable works, but the phone doesn't let this PC open its files yet. To allow it, {HOW_ON}"),
+        Share::Unsaid => format!("The cable works, but the phone's files aren't here. If this PC may not open them yet, {HOW_ON}"),
+        Share::Unpaired => "The cable works, but the phone isn't paired with this PC. On the phone, choose Add a PC or server and scan the code in Settings here, under Connections.".into(),
+        Share::Refused => "The cable works, but this PC was told not to let this phone in. Open Manage trust and press Connect for it, or pair it again.".into(),
+        Share::On => "The cable works, but the phone's files aren't here yet. Keep NewExplorer open on the phone. If this stays, press Switch to Wi-Fi.".into(),
+    }
+}
+
 struct Session {
     number: u16,
+    share: Mutex<Share>,
+    /// Connections that the phone began, for the log.
+    begun: AtomicU32,
     pipe: Arc<dyn Pipe>,
     lines: Mutex<HashMap<u32, Arc<Line>>>,
 }
@@ -235,6 +294,7 @@ impl Session {
             let _ = self.send(RESET, id, &[]);
             return;
         };
+        self.begun.fetch_add(1, Ordering::Relaxed);
         cfg.tunnels.cable_port(port, true);
         let line = Arc::new(Line { tcp, inner: Mutex::new(LineState { room: WINDOW, ..Default::default() }), changed: Condvar::new() });
         held(&self.lines).insert(id, line.clone());
@@ -353,8 +413,9 @@ impl Session {
             (ASK, _) => {
                 let _ = self.send(ANSWER, 0, &[]);
             }
+            (HELLO, _) => *held(&self.share) = share_of(f.data),
             // For a connection that just ended here.
-            (DATA | END | RESET | TAKEN | ANSWER | HELLO, _) => {}
+            (DATA | END | RESET | TAKEN | ANSWER, _) => {}
             _ => return false,
         }
         true
@@ -383,7 +444,7 @@ pub(crate) fn run(pipe: Arc<dyn Pipe>, cfg: &CableConfig, phone: &str, stop: &dy
             number = next_session();
         }
         before = number;
-        let session = Arc::new(Session { number, pipe: pipe.clone(), lines: Mutex::default() });
+        let session = Arc::new(Session { number, share: Mutex::default(), begun: AtomicU32::new(0), pipe: pipe.clone(), lines: Mutex::default() });
         show(Stage::Asking, phone, "");
         // What the last session left behind goes first, whenever the app reads it.
         while !pipe.idle() {
@@ -396,11 +457,15 @@ pub(crate) fn run(pipe: Arc<dyn Pipe>, cfg: &CableConfig, phone: &str, stop: &dy
             break;
         }
         let (mut said, mut again) = (Instant::now(), false);
+        let since = Instant::now();
         loop {
             match pipe.recv(Duration::from_millis(500)) {
                 Err(_) => break 'sessions,
                 Ok(Some(p)) => match parse(&p) {
-                    Some(f) if f.kind == HELLO && f.session == number => break,
+                    Some(f) if f.kind == HELLO && f.session == number => {
+                        *held(&session.share) = share_of(f.data);
+                        break;
+                    }
                     // The app just began, and doesn't know which session this is.
                     Some(f) if f.kind == AGAIN => again = true,
                     _ => {}
@@ -409,6 +474,9 @@ pub(crate) fn run(pipe: Arc<dyn Pipe>, cfg: &CableConfig, phone: &str, stop: &dy
             }
             if stop() {
                 break 'sessions;
+            }
+            if since.elapsed() > PATIENCE {
+                show(Stage::Asking, phone, NO_APP);
             }
             // An app that ended after it read the question gets it again. One that never ran finds it waiting.
             if (again || said.elapsed() > PING) && pipe.idle() {
@@ -420,6 +488,9 @@ pub(crate) fn run(pipe: Arc<dyn Pipe>, cfg: &CableConfig, phone: &str, stop: &dy
         }
         show(Stage::On, phone, "");
         let (mut heard, mut asked) = (Instant::now(), Instant::now());
+        // The cable alone shows nothing: the phone's own connections have to come over it.
+        let mut away = Instant::now();
+        let mut before_note = Share::Unsaid;
         let gone = loop {
             match pipe.recv(Duration::from_secs(1)) {
                 Err(_) => break true,
@@ -442,6 +513,18 @@ pub(crate) fn run(pipe: Arc<dyn Pipe>, cfg: &CableConfig, phone: &str, stop: &dy
             if heard.elapsed() > SILENCE {
                 break false;
             }
+            let share = *held(&session.share);
+            if cfg.tunnels.present_phone().is_some() {
+                away = Instant::now();
+                show(Stage::On, phone, "");
+            } else if away.elapsed() > JOINING || share != before_note {
+                if share != Share::On || away.elapsed() > PATIENCE {
+                    show(Stage::On, phone, &missing(share));
+                } else {
+                    show(Stage::On, phone, "");
+                }
+            }
+            before_note = share;
             if asked.elapsed() > PING {
                 asked = Instant::now();
                 // With the pipe full, the phone isn't reading, and one more question wouldn't get an answer.
@@ -451,6 +534,8 @@ pub(crate) fn run(pipe: Arc<dyn Pipe>, cfg: &CableConfig, phone: &str, stop: &dy
             }
         };
         session.end();
+        let told = *held(&session.share);
+        crate::nxlog::log(&format!("USB cable: the phone's app is gone. Sharing: {told:?}, connections: {}", session.begun.load(Ordering::Relaxed)));
         if gone {
             break;
         }
@@ -589,7 +674,12 @@ mod tests {
         // Plain HTTP: the server gets the connection and not one byte.
         phone.send(&frame(OPEN, session, 1, &[])).unwrap();
         let (mut got, from) = server.accept().unwrap();
-        assert!(tunnels.is_cable_port(from.port()));
+        // Known before the first byte of the phone goes on, which may be a moment after the server took the connection.
+        let until = Instant::now() + Duration::from_secs(5);
+        while !tunnels.is_cable_port(from.port()) {
+            assert!(Instant::now() < until);
+            thread::sleep(Duration::from_millis(1));
+        }
         phone.send(&frame(DATA, session, 1, b"GET / HTTP/1.1\r\n\r\n")).unwrap();
         assert_eq!(next(RESET), (session, 1));
         let mut all = Vec::new();
@@ -604,6 +694,16 @@ mod tests {
         assert_ne!(next(HELLO).0, session);
         phone.close();
         run.join().unwrap();
+    }
+
+    #[test]
+    fn says_what_the_phone_still_needs() {
+        assert_eq!(share_of(br#"{"nx":1,"share":"off"}"#), Share::Off);
+        assert_eq!(share_of(br#"{"nx":1}"#), Share::Unsaid);
+        assert_eq!(share_of(b"what"), Share::Unsaid);
+        for share in [Share::Unsaid, Share::On, Share::Off, Share::Unpaired, Share::Refused] {
+            assert!(missing(share).starts_with("The cable works, but"));
+        }
     }
 
     #[test]

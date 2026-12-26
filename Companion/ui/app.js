@@ -98,8 +98,8 @@ const VOICES = {
 const GROUPS = [["dev", "Device connections"], ["tr", "Transfers"], ["file", "File operations"], ["ui", "Interface interactions"], ["sys", "System feedback"]];
 const EV = {};
 [
-  ["dev", "connected", "iPhone connected", 1, "bloom chime rise"],
-  ["dev", "disconnected", "iPhone disconnected", 1, "fall popDown thud"],
+  ["dev", "connected", "Phone connected", 1, "bloom chime rise"],
+  ["dev", "disconnected", "Phone disconnected", 1, "fall popDown thud"],
   ["dev", "wifi", "Wi-Fi connection established", 1, "rise bubble glassTap"],
   ["dev", "usb", "USB connection established", 1, "knock mutedClick rise"],
   ["dev", "method", "Connection method changed", 1, "swish doubleTap softPop"],
@@ -330,6 +330,23 @@ function pillTransfer(t) {
   pillBar.style.width = (t.total > 0 ? pct : 0) + "%";
 }
 const devNote = $("#devNote"), DEV_NOTE = devNote.textContent;
+let devSays = DEV_NOTE;
+/* The page says "phone" where an iPhone and an Android phone are the same. A phone that is connected goes by its own name,
+   with a picture of its kind. Android phones say what they are, and the USB cable of the Companion for Linux takes no other. */
+const IPHONE_NOTE = "Photos, App files, On My iPhone and iCloud Drive are shared with this PC.";
+const devName = $("h2", devCard), devPic = $(".device", devCard);
+let phoneShown = "";
+function phoneWords() {
+  const here = conn && !offLike(conn) && ST, kind = here ? ST.phone_kind : "";
+  const name = here ? ST.phone_name || (kind === "iphone" ? "iPhone" : "Phone") : "Phone";
+  if (name + "\n" + kind === phoneShown) return;
+  phoneShown = name + "\n" + kind;
+  devName.textContent = devName.title = name;
+  devPic.classList.toggle("apple", kind === "iphone");
+  // Another kind of phone came without a moment in between.
+  if (devSays === DEV_NOTE || devSays === IPHONE_NOTE) { devSays = kind === "iphone" ? IPHONE_NOTE : DEV_NOTE; devNote.textContent = (ST && ST.cable && ST.cable.note) || devSays; }
+  const card = $("#drives .drive.iphone span"); if (card) card.textContent = name;
+}
 const pinRow = $("#pinRow"), pinIn = $("#pinIn"), pinMsg = $("#pinMsg"), PIN_MSG = pinMsg.textContent;
 let conn = null, ST = null, lostT = 0, everConnected = false;
 function swapText(el, txt) {
@@ -342,7 +359,7 @@ function swapText(el, txt) {
 const CONN_T = { wifi: ["Connected · Wi-Fi", "Connected over Wi-Fi"], usb: ["Connected · USB", "Connected over USB"], off: ["Not connected", "Not connected"], warn: ["Reconnecting…", "Reconnecting…"], lock: ["Waiting for PIN", "Enter the PIN"], share: ["Using shared folder · Wi-Fi", "Using shared folder · Wi-Fi"] };
 // Build 57: the iPhone is using this PC's shared folder over Wi-Fi, but it hasn't connected so the
 // PC can browse it (this PC isn't trusted on the iPhone, or the link isn't up). Photos and iPhone Files stay locked.
-const SHARE_NOTE = "To see its photos and files here, turn on Trust this PC in PC Connection on the iPhone.";
+const SHARE_NOTE = "To see its photos and files here, turn on Trust this PC in PC Connection on the phone.";
 const offLike = s => s === "off" || s === "share";
 const sharing = st => !!(st && st.wifi_visitors && st.wifi_visitors.length);
 function visibleConnection() {
@@ -356,7 +373,7 @@ function setConn(state, sound) {
   phoneStateChanged(was, state);
 }
 function displayConn(state, was) {
-  const T = CONN_T[state];
+  const T = state === "off" && cableAlone() ? CABLE_T : CONN_T[state];
   swapText(chipTxt, T[0]); if (chip.dataset.icon !== state) { chip.dataset.icon = state; chipIcon.innerHTML = CONN_ICON[state]; } pillConn = T[1]; if (!pillBusy) swapText(pillTxt, T[1]); const dm = $("#drives .drive.iphone .meta"); if (dm) swapText(dm, T[1]);
   const warn = state === "warn" || state === "lock";
   chip.classList.toggle("chip-off", offLike(state)); chip.classList.toggle("chip-warn", warn);
@@ -366,7 +383,9 @@ function displayConn(state, was) {
   swapText(btnDisc.firstElementChild, offLike(state) || state === "lock" ? "Connect" : "Disconnect");
   btnUsb.disabled = !(state === "wifi" || state === "usb") && !cableReady();
   btnDisc.disabled = offLike(state) || state === "warn";
-  devNote.textContent = state === "share" ? SHARE_NOTE : state === "off" ? "Open NewExplorer on your iPhone, then connect it with a cable or over Wi-Fi." : state === "lock" ? "Enter the PIN to see your photos and files here, or trust this PC on the iPhone and no PIN is needed." : state === "warn" ? "The iPhone stopped answering. Waiting for it to come back." : DEV_NOTE;
+  devSays = state === "off" && cableReady() ? "Open NewExplorer on your phone and turn on Open this phone on a PC. Then connect it with a cable or over Wi-Fi." : state === "share" ? SHARE_NOTE : state === "off" ? "Open NewExplorer on your phone, then connect it with a cable or over Wi-Fi." : state === "lock" ? "Enter the PIN to see your photos and files here, or trust this PC on the phone and no PIN is needed." : state === "warn" ? "The phone stopped answering. Waiting for it to come back." : ST && ST.phone_kind === "iphone" ? IPHONE_NOTE : DEV_NOTE;
+  devNote.textContent = (ST && ST.cable && ST.cable.note) || devSays;
+  phoneWords();
   const showPin = state === "lock";
   if (showPin && pinRow.hidden) { pinRow.hidden = false; anim(pinRow, [{ opacity: 0, transform: "translateY(-6px)" }, { opacity: 1, transform: "none" }], 260); }
   if (!showPin) pinRow.hidden = true;
@@ -374,30 +393,37 @@ function displayConn(state, was) {
   if ((state === "wifi" || state === "usb") && was !== state) { dev.classList.remove("bounce", "ring"); dev.offsetWidth; dev.classList.add("bounce", "ring"); }
 }
 // An Android phone on a USB cable, which only the Companion for Linux can use. Without `cable` in the status nothing changes.
-const cableReady = () => !!(ST && ST.cable && ST.cable.stage !== "unplugged");
+const cableReady = () => !!(ST && ST.cable);
 const cableWanted = () => !!(ST && ST.cable && (ST.cable.stage === "on" || ST.cable.stage === "asking"));
-let cableSeen = "";
+// The cable works, and the phone's files don't come over it yet. The note says what to press.
+const cableAlone = () => !!(ST && ST.cable && ST.cable.stage === "on" && ST.cable.note);
+const CABLE_T = ["On the cable · not shared yet", "On the cable, not shared yet"];
+let cableSeen = "", cablePage = 0;
 function cableChanged() {
   const c = ST && ST.cable;
   if (!c) return;
-  btnUsb.disabled = !(conn === "wifi" || conn === "usb") && !cableReady();
+  // The engine was updated while this window stayed open, so its page is the old one.
+  if (cablePage && c.page && c.page !== cablePage) { location.reload(); return; }
+  cablePage = c.page || cablePage;
+  btnUsb.disabled = false;
   const now = c.stage + c.note;
   if (now === cableSeen) return;
   const before = cableSeen; cableSeen = now;
-  swapText(btnUsb.firstElementChild, conn === "usb" || cableWanted() ? "Switch to Wi-Fi" : "Switch to USB");
-  if (c.stage === "failed") toast("error", c.note);
+  displayConn(visibleConnection(), visibleConnection());
+  if (c.note) toast(c.stage === "failed" ? "error" : "warn", c.note);
   else if (c.stage === "asking" && !before.startsWith("on")) toast("ok", `Look at ${c.phone || "your phone"}: unlock it and let NewExplorer use the cable.`);
-  else if (c.stage === "on") toast("ok", "The USB cable is ready.");
+  else if (c.stage === "on" && !before.startsWith("on")) toast("ok", "The USB cable is ready.");
 }
 async function chooseCable() {
-  const c = ST.cable, on = !cableWanted();
-  if (c.stage === "unplugged") { toast("warn", "Plug the phone into this PC with a USB cable first."); return; }
+  const on = !cableWanted();
+  // The same answer as last time is said again.
+  if (on) cableSeen = "";
   try { await api("/_nx_ui/cable", { method: "POST", json: { use: on } }); if (!on) toast("ok", "The phone uses Wi-Fi again."); }
   catch (e) { fail(e, "Couldn't change the connection"); }
 }
 btnUsb.addEventListener("click", () => {
   if (ST && ST.cable) { chooseCable(); return; }
-  toast("warn", conn === "usb" ? "To use Wi-Fi, unplug the cable and choose Wi-Fi in NewExplorer on your iPhone." : "To use USB, plug the iPhone into this PC and choose USB in NewExplorer on your iPhone.");
+  toast("warn", conn === "usb" ? "To use Wi-Fi, unplug the cable and choose Wi-Fi in NewExplorer on your phone." : "To use USB, plug the phone into this PC and choose USB in NewExplorer on your phone.");
 });
 btnDisc.addEventListener("click", async () => {
   if (conn === "lock") { pinIn.focus(); return; }
@@ -414,12 +440,12 @@ async function unlock(input, msgEl) {
   const stop = new AbortController(), timer = setTimeout(() => stop.abort(), 35000);
   try {
     try { await api("/_nx_ui/pin", { method: "POST", json: { pin }, signal: stop.signal }); }
-    catch (e) { if (e.name === "AbortError") throw new ApiError(0, "The iPhone didn't answer. Open NewExplorer on the iPhone, keep it on screen, and try again."); throw e; }
+    catch (e) { if (e.name === "AbortError") throw new ApiError(0, "The phone didn't answer. Open NewExplorer on the phone, keep it on screen, and try again."); throw e; }
     input.value = ""; if (msgEl) msgEl.textContent = PIN_MSG;
     // A successful unlock changes the binding. Never start a listing with the old one.
     deniedBrowse = null; await pollStatus();
   } catch (e) {
-    const t = e.status === 401 ? "That PIN didn't work. Check the PIN in NewExplorer on your iPhone." : e.message;
+    const t = e.status === 401 ? "That PIN didn't work. Check the PIN in NewExplorer on your phone." : e.message;
     if (msgEl) msgEl.textContent = t; else toast("error", t);
     sfx("error"); anim(input, [{ transform: "translateX(-5px)" }, { transform: "translateX(5px)" }, { transform: "translateX(-3px)" }, { transform: "none" }], 300); input.select();
   } finally { clearTimeout(timer); checkingPin = false; }
@@ -434,8 +460,8 @@ function lockPanels() {
   $$("[data-lock]").forEach(l => {
     l.hidden = ok;
     $("[data-lock-pin]", l).hidden = conn !== "lock";
-    $("[data-lock-t]", l).textContent = reconnecting ? "Reconnecting…" : conn === "lock" ? "Enter the PIN from your iPhone" : "Connect your iPhone";
-    $("[data-lock-p]", l).textContent = conn === "lock" ? "NewExplorer on your iPhone shows the PIN in PC Connection. Turn on Trust this PC there and no PIN is needed." : reconnecting ? "The iPhone stopped answering. Waiting for it to come back." : conn === "share" ? SHARE_NOTE : "Open NewExplorer on your iPhone and connect it by cable or over Wi-Fi.";
+    $("[data-lock-t]", l).textContent = reconnecting ? "Reconnecting…" : conn === "lock" ? "Enter the PIN from your phone" : "Connect your phone";
+    $("[data-lock-p]", l).textContent = conn === "lock" ? "NewExplorer on your phone shows the PIN in PC Connection. Turn on Trust this PC there and no PIN is needed." : reconnecting ? "The phone stopped answering. Waiting for it to come back." : conn === "share" ? SHARE_NOTE : "Open NewExplorer on your phone and connect it by cable or over Wi-Fi.";
   });
   $("#phTools").classList.toggle("dis", !ok); $("#fiTools").classList.toggle("dis", !ok);
   $("#phScroll").hidden = !ok; $("[data-files]").hidden = !ok;
@@ -489,6 +515,7 @@ async function pollStatus() {
   if (seq !== statusSeq) return;
   const first = !ST; const prev = ST; ST = st;
   cableChanged();
+  phoneWords();
   const changed = prev && (prev.browse_id !== st.browse_id || prev.device_serial !== st.device_serial || prev.shared_root !== st.shared_root);
   // The engine may still report the same rejected PIN until it is replaced.
   if (changed && st.browse_id && st.browse_id !== deniedBrowse) deniedBrowse = null;
@@ -583,7 +610,7 @@ const trTpl = [...trSec.children].slice(1).map(r => r.outerHTML);
 [...trSec.children].slice(1).forEach(r => r.remove());
 const TRM = new Map(); // key -> row
 const FILE_KINDS = new Set(["copy", "move", "extract", "dupes"]);
-function groupOf(t) { if (t.src === "job" && (FILE_KINDS.has(t.kind) || (t.kind === "zip" && !/iPhone/.test(t.label)))) return "file"; return "tr"; }
+function groupOf(t) { if (t.src === "job" && (FILE_KINDS.has(t.kind) || (t.kind === "zip" && !/from your phone/.test(t.label)))) return "file"; return "tr"; }
 // Build 75 (NX075-08): the phases of a running save are all "running"; the phase itself is shown in the row.
 const PHASES = { preparing: "Preparing…", reconnecting: "Reconnecting…", switching: "Moving to the cable…", pausing: "Pausing…",
   finishing: "Finishing…", verifying: "Verifying…", publishing: "Finishing…" };
@@ -593,7 +620,7 @@ const ENDED = new Set(["done", "failed", "cancelled"]);
 function normState(s) { return ENDED.has(s) || s === "paused" || s === "conflict" ? s : "running"; }
 const ACTIVE = new Set(["running", "paused", "conflict"]);
 // Why a save stands still, in a few words; the row's tooltip and a message have the whole sentence.
-const HELD = { away: "iPhone not reachable", changed: "changed on the iPhone", denied: "the iPhone refused", restarted: "NewExplorer was restarted",
+const HELD = { away: "Phone not reachable", changed: "changed on the phone", denied: "the phone refused", restarted: "NewExplorer was restarted",
   disk: "couldn't write", busy: "in use by another program" };
 // What the first button of a row does now: icon, words, action. Null: no button.
 function pauseOf(t) {
@@ -609,7 +636,7 @@ function trTitle(t) {
   if (t.src === "job") return t.label || t.name;
   const more = t.count > 1 ? ` (${t.index} of ${t.count})` : "";
   if (t.src === "save") return `${t.name}${more} → ${baseName(ST && ST.shared_root) || "PC"}`;
-  return `${t.name}${more} → ${t.direction === "PC to iPhone" ? "iPhone" : "PC"}`;
+  return `${t.name}${more} → ${t.direction === "PC to iPhone" ? "Phone" : "PC"}`;
 }
 function pctOf(t) { return t.total > 0 ? Math.min(100, 100 * t.bytes / t.total) : 0; }
 function statText(t) {
@@ -1187,6 +1214,7 @@ function renderDrives() {
   const box = document.createElement("div"); box.innerHTML = drvTpl[3]; const ic = box.firstElementChild;
   ic.classList.add("iphone"); ic.style.animationDelay = (0.06 * (ROOTS.drives.length + 1)).toFixed(2) + "s"; ic.setAttribute("role", "button"); ic.tabIndex = 0;
   $(".meta", ic).textContent = CONN_T[visibleConnection()][1];
+  $("span", ic).textContent = devName.textContent;
   drivesEl.innerHTML = h + ic.outerHTML;
 }
 drivesEl.addEventListener("click", e => {
@@ -1352,7 +1380,7 @@ function paneMenu(p, el, cx, cy) {
     if (one && !one.dir && viewKind(one.name)) h += MB("openwin", "Open with Windows");
     if (one && real) h += MB("reveal", "Show in File Explorer");
     if (on) h += MB("copy", `Copy to ${esc(on)}`) + MB("move", `Move to ${esc(on)}`);
-    if (conn === "wifi" || conn === "usb") h += MB("send", "Send to iPhone");
+    if (conn === "wifi" || conn === "usb") h += MB("send", "Send to phone");
     if (real) h += MB("zip", "Compress to ZIP");
     if (one && isArchiveFile(one)) h += MB("xhere", "Extract here") + (on ? MB("xother", `Extract to ${esc(on)}`) : "");
     if (one && real) h += MB("rename", "Rename");
@@ -1583,9 +1611,9 @@ async function listingRead(path, signal, timeout = 30000) {
     if (signal?.aborted) throw e;
     // A wire conflict on a bound listing means the session changed. The
     // separate folder-scope check runs after a successful response in fiLoad.
-    if (e.status === 409 && ST?.browse_id) throw new ApiError(0, "The iPhone session changed.");
+    if (e.status === 409 && ST?.browse_id) throw new ApiError(0, "The phone session changed.");
     if (deadline.aborted || e instanceof TypeError || e instanceof SyntaxError)
-      throw new ApiError(0, "The iPhone reply was interrupted.");
+      throw new ApiError(0, "The phone reply was interrupted.");
     throw e;
   }
 }
@@ -1856,7 +1884,7 @@ async function showDocument(owner) {
     pre.className = "phoneDocument"; pre.tabIndex = 0; pre.textContent = text;
     vBody.replaceChildren(pre);
   } catch (e) {
-    if (abort === vAbort) viewerNote(e.status === 404 ? "This file is no longer on the iPhone." :
+    if (abort === vAbort) viewerNote(e.status === 404 ? "This file is no longer on the phone." :
       e.status === 409 ? "Refresh the folder and try again." : "Preview unavailable. Refresh the folder or choose Save to PC.");
   }
 }
@@ -1912,13 +1940,13 @@ async function pickFolder(title) {
   if (TAURI && TAURI.dialog) { try { const d = await TAURI.dialog.open({ directory: true, title, defaultPath: ST && ST.shared_root || undefined }); return Array.isArray(d) ? d[0] : d; } catch (e) { return null; } }
   return ST && ST.shared_root;
 }
-function zipName(kind) { const d = new Date(); const p = n => String(n).padStart(2, "0"); return `iPhone ${kind} ${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}.${p(d.getMinutes())}.zip`; }
+function zipName(kind) { const d = new Date(); const p = n => String(n).padStart(2, "0"); return `Phone ${kind} ${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}.${p(d.getMinutes())}.zip`; }
 async function zipToPc(items, kind) {
   if (!items.length) return;
   const epoch = FI.epoch, binding = ST?.browse_id, seq = kind === "files" ? FI.seq : PH.seq;
   const dir = await pickFolder("Save the ZIP in"); if (!dir) return;
   if (!phoneOk() || FI.epoch !== epoch || binding !== ST?.browse_id || seq !== (kind === "files" ? FI.seq : PH.seq)) {
-    toast("warn", "The iPhone selection changed. Refresh and select the items again."); return;
+    toast("warn", "The phone selection changed. Refresh and select the items again."); return;
   }
   await startJob("/_nx_ui/zip-from-iphone", { items, dest: child(dir, zipName(kind)) }, "Couldn't make the ZIP");
 }
@@ -1951,7 +1979,7 @@ function fiInvalidate(retried = false) {
 }
 function fiTarget() {
   if (!phoneOk() || !FI.ready || !FI.root || !FI.scope) {
-    toast("warn", "Open a writable folder on an updated iPhone first."); return null;
+    toast("warn", "Open a writable folder on an updated phone first."); return null;
   }
   return { root: FI.root, folder: FI.path, scope: FI.scope, epoch: FI.epoch, items: FI.items.slice() };
 }
@@ -1971,18 +1999,18 @@ async function loadRoots(retried = false) {
     const start = FI.roots.find(x => x.start === true) || FI.roots[0];
     FI.root = FI.roots.some(x => x.id === keep) ? keep : (start ? start.id : "");
     fiRoot.value = FI.root;
-    if (!FI.roots.length) { fiList.innerHTML = '<div class="empty">No folders are shared from the iPhone. Turn on file sharing in NewExplorer on your iPhone.</div>'; }
+    if (!FI.roots.length) { fiList.innerHTML = '<div class="empty">No folders are shared from the phone. Turn on file sharing in NewExplorer on your phone.</div>'; }
     if (retried && !FI.roots.length) clearListingRetry("files", true);
     return FI.roots.length > 0;
   } catch (e) {
     if (epoch === FI.epoch && seq === FI.seq &&
-        !listingFailed("files", e, () => seq === FI.seq, () => startFiles(true))) phoneFail(e, "Couldn't load the iPhone folders");
+        !listingFailed("files", e, () => seq === FI.seq, () => startFiles(true))) phoneFail(e, "Couldn't load the phone folders");
     return false;
   }
 }
 function fiCrumbsHTML() {
   const rt = FI.roots.find(x => x.id === FI.root); const parts = FI.path.split("/").filter(Boolean);
-  const c = [{ label: rt ? rt.title : "iPhone", path: "/" }]; let acc = "";
+  const c = [{ label: rt ? rt.title : "Phone", path: "/" }]; let acc = "";
   parts.forEach(s => { acc += "/" + s; c.push({ label: s, path: acc }); });
   fiCrumbs.innerHTML = c.map((n, i) => `<span style="color: #AEAEB2">›</span><span class="crumb" data-p="${esc(n.path)}" style="padding: 4px 10px; border-radius: 999px; ${i === c.length - 1 ? "background: rgba(0,0,0,.06); color: #1D1D1F" : "color: #6E6E73"}">${esc(n.label)}</span>`).join("");
   const end = () => { fiCrumbs.scrollLeft = fiCrumbs.scrollWidth; }; end(); requestAnimationFrame(end);
@@ -2129,11 +2157,11 @@ function fiRename(row) {
 }
 async function fiDelete(items) {
   if (!items.length || !FI.ready || !phoneOk()) return;
-  if (items.some(it => !it.version || !FI.view.includes(it))) { toast("warn", "Refresh the folder on an updated iPhone first."); return; }
+  if (items.some(it => !it.version || !FI.view.includes(it))) { toast("warn", "Refresh the folder on an updated phone first."); return; }
   const root = FI.root, epoch = FI.epoch, seq = FI.seq;
   const batch = items.map(({path, version}) => ({path, version}));
   const n = items.length === 1 ? '“' + items[0].name + '”' : items.length + " items";
-  if (!(await confirmDlg("Delete " + n + " from the iPhone?", "It's removed from the iPhone.", "Delete"))) return;
+  if (!(await confirmDlg("Delete " + n + " from the phone?", "It's removed from the phone.", "Delete"))) return;
   let ok = 0;
   for (const it of batch) {
     if (epoch !== FI.epoch || !phoneOk()) { toast("warn", "The phone connection changed. Deletion stopped."); break; }
@@ -2206,7 +2234,7 @@ async function sendTarget() {
   } catch (e) {
     // App files may not be shared: then a folder has to be open.
     if (epoch !== FI.epoch) return null;
-    if (e.status === 401 || e.status === 0) { phoneFail(e, "Couldn't send to the iPhone"); return null; }
+    if (e.status === 401 || e.status === 0) { phoneFail(e, "Couldn't send to the phone"); return null; }
   }
   return fiTarget();
 }
@@ -2215,13 +2243,13 @@ async function sendToIphone(paths, dest) {
   dest = dest || await sendTarget();
   if (!dest || dest.epoch !== FI.epoch) return;
   const {root,folder,scope} = dest;
-  const id = await startJob("/_nx_ui/send-to-iphone", {root, folder, scope, files: paths}, "Couldn't send to the iPhone");
+  const id = await startJob("/_nx_ui/send-to-iphone", {root, folder, scope, files: paths}, "Couldn't send to the phone");
   if (id) onJobEnd(id).then(() => { if (cur === "files") fiRefresh(); });
 }
 fiUp.onclick = async () => {
   const dest = fiTarget(); if (!dest) return;
   if (TAURI && TAURI.dialog) {
-    let r; try { r = await TAURI.dialog.open({ multiple: true, title: "Add files to the iPhone" }); } catch (e) { return; }
+    let r; try { r = await TAURI.dialog.open({ multiple: true, title: "Add files to the phone" }); } catch (e) { return; }
     const paths = Array.isArray(r) ? r : r ? [r] : []; if (paths.length) sendToIphone(paths, dest);
   } else { filePick.destination = dest; filePick.click(); }
 };
@@ -2240,7 +2268,7 @@ async function uploadFiles(files, dest = fiTarget()) {
     let name = f.name, version = "";
     const conflict = reserved.get(name.toLowerCase());
     if (conflict) {
-      if (!conflict.dir && conflict.version && await confirmDlg("Replace “" + name + "” on the iPhone?", "Replace only this file.", "Replace", "Keep both")) {
+      if (!conflict.dir && conflict.version && await confirmDlg("Replace “" + name + "” on the phone?", "Replace only this file.", "Replace", "Keep both")) {
         version = conflict.version;
       } else {
         const d = name.lastIndexOf("."), b = d > 0 ? name.slice(0,d) : name, ext = name.slice(b.length);
@@ -2346,7 +2374,7 @@ let qrUrl = "";
 function connInfo() {
   if (!ST) return;
   cRoot.textContent = ST.shared_root || "Not set";
-  cVer.textContent = `Companion ${ST.version || NATIVE.build || ""}${ST.iphone_version ? ` · iPhone app ${ST.iphone_version}` : ""} · ${ST.hostname || ""}`.replace(/ · $/, "");
+  cVer.textContent = `Companion ${ST.version || NATIVE.build || ""}${ST.iphone_version ? ` · phone app ${ST.iphone_version}` : ""} · ${ST.hostname || ""}`.replace(/ · $/, "");
   if (!ST.lan_enabled) { cQrImg.hidden = true; cQrNote.textContent = "Turn on Wi-Fi connections on Home to pair over Wi-Fi."; return; }
   cQrNote.textContent = ST.lan_url ? ST.lan_url : "";
   const want = "/_nx_ui/pair-qr?v=" + q((ST.lan_url || "") + (ST.lan_fingerprint || ""));
@@ -2357,7 +2385,7 @@ function connInfo() {
   img.src = want;
 }
 $("#cRootBtn", sp).addEventListener("click", async () => {
-  const dir = await pickFolder("Choose where iPhone photos and files are saved");
+  const dir = await pickFolder("Choose where phone photos and files are saved");
   if (!dir || dir === (ST && ST.shared_root)) return;
   try { await api("/_nx_ui/config", { method: "POST", json: { shared_root: dir } }); if (ST) ST.shared_root = dir; connInfo(); saved(); toast("ok", `Photos and files now save to ${baseName(dir)}`); }
   catch (e) { fail(e, "Couldn't change the folder"); }
@@ -2368,10 +2396,10 @@ $("#cRootBtn", sp).addEventListener("click", async () => {
 const trustList = $("#trustList", sp), trustNote = $("#trustNote", sp);
 let trustBusy = false, trustSig = "";
 const TRUST_STATE = {
-  pending: d => `Asks to be trusted · check that the iPhone shows ${d.code || "the same code"}`,
+  pending: d => `Asks to be trusted · check that the phone shows ${d.code || "the same code"}`,
   approved: d => d.paused ? "Trusted · disconnected until you connect it again" : "Trusted",
-  legacy: () => "Saved by an earlier version · pair again from the iPhone",
-  revoked: d => d.revoked_by === "phone" ? "Revoked on the iPhone" : d.peer_confirmed ? "Revoked here" : "Revoked here · confirmation pending"
+  legacy: () => "Saved by an earlier version · pair again from the phone",
+  revoked: d => d.revoked_by === "phone" ? "Revoked on the phone" : d.peer_confirmed ? "Revoked here" : "Revoked here · confirmation pending"
 };
 const TRUST_BTNS = {
   pending: () => [["approve", "Approve", ""], ["decline", "Decline", "gray"]],
@@ -2385,15 +2413,15 @@ function trustRender(j) {
   const devs = j.devices || [];
   // Build 76 review (B76-17): this PC's own ID, which the iPhone shows beside a PC name that two PCs share.
   const ours = shortId((ST && ST.lan_fingerprint) || "");
-  const own = ours ? `<div class="mrow"><div class="nm"><small>This PC's ID: ${esc(ours)}. An iPhone shows it beside this PC's name when two PCs have the same name.</small></div><span></span></div>` : "";
-  if (!devs.length) { trustList.innerHTML = `<div class="mrow"><div class="nm"><small>No iPhone is trusted yet. On the iPhone, open PC Connection and choose Trust this PC.</small></div><span></span></div>` + own; return; }
-  const named = n => devs.filter(x => (x.name || "iPhone").toLowerCase() === n.toLowerCase()).length;
+  const own = ours ? `<div class="mrow"><div class="nm"><small>This PC's ID: ${esc(ours)}. A phone shows it beside this PC's name when two PCs have the same name.</small></div><span></span></div>` : "";
+  if (!devs.length) { trustList.innerHTML = `<div class="mrow"><div class="nm"><small>No phone is trusted yet. On the phone, open PC Connection and choose Trust this PC.</small></div><span></span></div>` + own; return; }
+  const named = n => devs.filter(x => (x.name || "Phone").toLowerCase() === n.toLowerCase()).length;
   trustList.innerHTML = devs.map(d => {
     const st = (TRUST_STATE[d.state] || (() => d.state))(d), btns = (TRUST_BTNS[d.state] || (() => []))(d);
     const code = d.state === "pending" && d.code ? `<b class="tcode">${esc(d.code)}</b>` : "";
     // Two iPhones with the same name each show their ID, which the iPhone shows in its PC Connection.
-    const tag = d.short_id && named(d.name || "iPhone") > 1 ? ` <span class="tid">· ID ${esc(d.short_id)}</span>` : "";
-    return `<div class="mrow"><div class="nm">${esc(d.name || "iPhone")}${tag}${d.connected ? ' <span class="tlive">connected</span>' : ""}<small>${esc(st)}</small>${code}</div><div class="logacts">${btns.map(([a, l, c]) => `<button class="btn ${c}" data-act="${a}" data-pid="${esc(d.pairing_id)}" style="height: 38px">${esc(l)}</button>`).join("")}</div></div>`;
+    const tag = d.short_id && named(d.name || "Phone") > 1 ? ` <span class="tid">· ID ${esc(d.short_id)}</span>` : "";
+    return `<div class="mrow"><div class="nm">${esc(d.name || "Phone")}${tag}${d.connected ? ' <span class="tlive">connected</span>' : ""}<small>${esc(st)}</small>${code}</div><div class="logacts">${btns.map(([a, l, c]) => `<button class="btn ${c}" data-act="${a}" data-pid="${esc(d.pairing_id)}" style="height: 38px">${esc(l)}</button>`).join("")}</div></div>`;
   }).join("") + own;
 }
 // Build 76 review (B76-17): the same short ID as the Companion's `trust::short_id`.
@@ -2407,12 +2435,12 @@ trustList.addEventListener("click", async e => {
   const b = e.target.closest("button[data-act]"); if (!b || trustBusy) return;
   const act = b.dataset.act, pid = b.dataset.pid;
   const d = (JSON.parse(trustSig || "{}").devices || []).find(x => x.pairing_id === pid) || {};
-  const name = d.name || "this iPhone";
+  const name = d.name || "this phone";
   const running = d.connected && trustRunning() ? `\nA transfer is running now and will stop.` : "";
   if (act === "revoke" && !(await confirmDlg(`Revoke trust for ${name}?`,
-    `${name} can no longer reach this PC with its key, and its links end now. The iPhone is told the next time it connects.${running}\nIt can still open this PC's shared folder with the Wi-Fi pairing code or a cable until you change the shared password.`, "Revoke"))) return;
+    `${name} can no longer reach this PC with its key, and its links end now. The phone is told the next time it connects.${running}\nIt can still open this PC's shared folder with the Wi-Fi pairing code or a cable until you change the shared password.`, "Revoke"))) return;
   if (act === "disconnect" && !(await confirmDlg(`Disconnect ${name}?`, `${name} stays trusted, but it can't reach this PC until you choose Connect.${running}`, "Disconnect"))) return;
-  if (act === "forget" && !(await confirmDlg(`Forget ${name}?`, "It leaves this list. To trust it again, ask from the iPhone and approve here.", "Forget"))) return;
+  if (act === "forget" && !(await confirmDlg(`Forget ${name}?`, "It leaves this list. To trust it again, ask from the phone and approve here.", "Forget"))) return;
   trustBusy = true; b.disabled = true;
   try {
     const j = await api("/_nx_ui/trust", { method: "POST", json: { action: act, pairing_id: pid } });
@@ -2495,7 +2523,7 @@ async function testRecent() {
     const rows = (r.recent || []).map(x => {
       const d = x.data || {};
       const ok = d.outcome === "done" && d.verified;
-      return [esc(tWhen((x.at_ms || 0) / 1000)), esc(`${d.kind || ""} · ${d.initiator === "iphone" ? "iPhone" : "PC"}`), esc(String(d.route_seq || d.transport || "").replace(/_/g, " → ").replace(/usb/g, "USB").replace(/wifi/g, "Wi-Fi")),
+      return [esc(tWhen((x.at_ms || 0) / 1000)), esc(`${d.kind || ""} · ${d.initiator === "iphone" ? "Phone" : "PC"}`), esc(String(d.route_seq || d.transport || "").replace(/_/g, " → ").replace(/usb/g, "USB").replace(/wifi/g, "Wi-Fi")),
         esc(`${d.prep_ms || 0} / ${d.xfer_ms || 0} / ${d.final_ms || 0} ms`), esc(fmtSize(d.bytes || 0)),
         esc(`${d.chunk_eff ? tMiB(d.chunk_eff) : "-"} × ${d.workers_eff || "-"}${d.adaptive ? " adaptive" : ""}`),
         `<span class="${ok ? "tok" : d.outcome === "done" ? "tmid" : "tbad"}">${esc(d.outcome || "")}${d.retries ? ` · ${d.retries} retries` : ""}</span>`];
@@ -2508,9 +2536,9 @@ function testRender() {
   const j = TST.j; if (!j) return;
   const t = j.target || {}, lim = tLim(), runs = j.runs || {}, running = runs.running;
   tEl("tAdv").checked = !!j.advanced;
-  tEl("tOwner").textContent = t.ok ? `This PC tunes copies it sends to the iPhone over ${tRouteWord(t.route)}. ${j.saved_count ? j.saved_count + " applied setting" + (j.saved_count > 1 ? "s" : "") + " saved." : "No applied settings."}` : (t.why || "Connect the iPhone to test.");
-  tEl("tNotHere").innerHTML = (j.not_here || []).map(n => `<div class="mrow2"><div class="nm">${n.engine === "iphone" ? "Copies the iPhone starts" : "Save to PC"}<small>${esc(n.why)}</small></div><span></span></div>`).join("");
-  tEl("tVers").textContent = `Companion ${(ST && ST.version) || NATIVE.build || ""}${ST && ST.iphone_version ? ` · iPhone app ${ST.iphone_version}` : " · iPhone app not connected"}`;
+  tEl("tOwner").textContent = t.ok ? `This PC tunes copies it sends to the phone over ${tRouteWord(t.route)}. ${j.saved_count ? j.saved_count + " applied setting" + (j.saved_count > 1 ? "s" : "") + " saved." : "No applied settings."}` : (t.why || "Connect the phone to test.");
+  tEl("tNotHere").innerHTML = (j.not_here || []).map(n => `<div class="mrow2"><div class="nm">${n.engine === "iphone" ? "Copies the phone starts" : "Save to PC"}<small>${esc(n.why)}</small></div><span></span></div>`).join("");
+  tEl("tVers").textContent = `Companion ${(ST && ST.version) || NATIVE.build || ""}${ST && ST.iphone_version ? ` · phone app ${ST.iphone_version}` : " · phone app not connected"}`;
 
   // Benchmark choices: every workload, the full Build 75 ones marked.
   const works = j.workloads || [];
@@ -2529,7 +2557,7 @@ function testRender() {
   const can = t.ok && !running;
   tEl("tStart").disabled = !can; tEl("tOpt").disabled = !can; tEl("tStop").disabled = !running;
   tEl("tRunNm").firstChild.textContent = running ? (running.kind === "optimize" ? "Auto optimize running" : "Benchmark running") : "Ready";
-  tEl("tRunSub").textContent = running ? running.doing : "Send to iPhone, started on this PC.";
+  tEl("tRunSub").textContent = running ? running.doing : "Send to phone, started on this PC.";
   const last = runs.last;
   tEl("tLast").innerHTML = last ? `<div class="cap">Last result</div>` + tTable(["When", "Test", "Route", "Workload", "Setting", "Result", "Speed"], [tHistRow(last, lim)]) : "";
   // The PC keeps history newest first (testing.rs inserts at 0), so the first 10 are the newest.
@@ -2542,7 +2570,7 @@ function testRender() {
     const b = ow.workload === "batch" ? ob.batch : ob.one, n = b[0], max = b[1];
     const conf = Math.max(0, max - 2 * n);
     tEl("tOptEst").textContent = `${n} settings to compare. Between ${n} and ${max} runs: one quick run of ${fmtSize(ow.bytes)} per setting (a second if the first isn't usable), then up to ${conf} confirmation runs of ${fmtSize(cw.bytes)}. From ${fmtSize(n * ow.bytes)} to ${fmtSize(2 * n * ow.bytes + conf * cw.bytes)} of test data. Needs ${fmtSize(ow.space)} free on each device.`;
-  } else tEl("tOptEst").textContent = t.ok ? "" : "Connect the iPhone to see what Auto optimize would run.";
+  } else tEl("tOptEst").textContent = t.ok ? "" : "Connect the phone to see what Auto optimize would run.";
   const o = runs.optimize;
   if (o && lim) {
     // B76-04: optimize.rs sends `excluded` as a list ([] when nothing was excluded). Show the
@@ -2581,7 +2609,7 @@ function testRender() {
       const workers = ["default", ...lim.workers];
       const src = cur.source === "optimized" ? "applied from Auto optimize" : cur.source === "manual" ? "applied by hand" : "Build 75";
       // B76-07: a setting saved with another iPhone or Companion build is not used until it is tested again.
-      const note = (cur.fell_back ? " The applied setting was saved with another build or no longer fits this iPhone, so Build 75 is used until you test it again." : "")
+      const note = (cur.fell_back ? " The applied setting was saved with another build or no longer fits this phone, so Build 75 is used until you test it again." : "")
         + (recHere ? ` Preview: ${tProfile(recHere.profile, lim)} from Auto optimize, not applied yet.` : "");
       return `<div class="tman" data-wk="${wk}"><div class="nm">${wk === "batch" ? "Batches of files" : "One large file"}<small>Now: ${esc(tProfile(cur.profile, lim))} (${esc(src)}).${esc(note)} Piece size can be fixed or adaptive${wk === "one" ? " (adaptive changes only between files, so one file uses a fixed size)" : ""}; connections are fixed.</small></div>
         <div class="tctl"><select class="field" data-k="chunk" aria-label="Piece size">${chunks.map(c => `<option value="${c}"${String(c) === String(p.chunk) ? " selected" : ""}>${esc(tChunk(c, lim))}</option>`).join("")}</select>
@@ -2628,7 +2656,7 @@ const REP_ERROR = { no_folder: "Choose a report folder first.", folder_missing: 
 function repShow(r) {
   tEl("tRepPath").textContent = r && r.folder ? r.folder + (r.present ? "" : " (not there now)") : "Not chosen yet";
   const l = r && r.last;
-  tEl("tRepLast").textContent = l ? `Last report: ${new Date(l.utc_ms).toLocaleString()}, from the ${l.from === "iphone" ? "iPhone" : "PC"}, ${REP_RESULT[l.result] || l.result}.` : "No report sent yet.";
+  tEl("tRepLast").textContent = l ? `Last report: ${new Date(l.utc_ms).toLocaleString()}, from the ${l.from === "iphone" ? "phone" : "PC"}, ${REP_RESULT[l.result] || l.result}.` : "No report sent yet.";
 }
 async function repLoad() { try { repShow(await api("/_nx_ui/report")); } catch (e) {} }
 const repFail = (e, what) => fail(REP_ERROR[e && e.message] ? new Error(REP_ERROR[e.message]) : e, what);

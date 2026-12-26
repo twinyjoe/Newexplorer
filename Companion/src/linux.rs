@@ -420,7 +420,7 @@ mod tests {
 
     #[test]
     fn the_page_speaks_of_this_desktop() {
-        let page = String::from_utf8(crate::usb_bridge::page_for_tests()).unwrap();
+        let page = String::from_utf8(crate::usb_bridge::page_bytes()).unwrap();
         let mut left = page;
         for (from, to) in PAGE_WORDS {
             assert!(left.contains(from), "not in the page any more: {from}");

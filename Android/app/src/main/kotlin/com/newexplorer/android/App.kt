@@ -143,6 +143,14 @@ class Settings(context: Context) {
         get() = store.getBoolean("sharesFiles", true)
         set(value) = store.edit().putBoolean("sharesFiles", value).apply()
 
+    /** True the first time for this PC: whether it may open the phone is asked once over the cable, and then left alone. */
+    fun offerOnce(pc: String): Boolean {
+        val before = store.getStringSet("offered", null).orEmpty()
+        if (pc in before) return false
+        store.edit().putStringSet("offered", before + pc).apply()
+        return true
+    }
+
     /** This phone as a PC knows it. Made once and kept. */
     val phoneId: String
         get() = store.getString("phone", null) ?: (Journal.newId() + Journal.newId()).also { store.edit().putString("phone", it).apply() }

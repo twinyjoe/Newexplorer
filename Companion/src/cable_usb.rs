@@ -28,7 +28,13 @@ const NAMES: [&str; 6] = [
     "Files and photos on your PC",
     "1",
     "https://github.com/amine-builds/Newexplorer",
-    "",
+    "NewExplorer",
+];
+/// Makers of phones, for one that only charges and so doesn't say what it is. The same numbers are in
+/// `Linux/70-newexplorer-companion.rules`, which lets the person at this PC use such a phone.
+const MAKERS: [u16; 27] = [
+    0x04e8, 0x18d1, 0x2717, 0x22d9, 0x2a70, 0x12d1, 0x339b, 0x2d95, 0x22b8, 0x0fce, 0x1004, 0x0bb4, 0x19d2, 0x1bbb,
+    0x2a45, 0x0b05, 0x17ef, 0x0421, 0x2e04, 0x2ae5, 0x05c6, 0x0e8d, 0x1782, 0x1f3a, 0x2207, 0x109b, 0x29a9,
 ];
 
 // MARK: - usbfs, from linux/usbdevice_fs.h
@@ -142,22 +148,32 @@ impl Device {
         self.vendor == ACCESSORY.0 && ACCESSORY.1.contains(&self.product)
     }
 
-    /// Whether it looks like an Android phone: it offers its files or photos, a network or debugging. Only the answer to
-    /// the first request tells for sure, and nothing is asked before someone wants the cable.
-    fn phone(&self) -> bool {
-        if self.vendor == APPLE || self.accessory() {
-            return false;
+    /// How much it looks like an Android phone: 2 when it offers its files or photos, a network or debugging, 1 when only
+    /// its maker says so, as for some phones that are set to charge. Only the answer to the first request tells for sure,
+    /// and nothing is asked before someone wants the cable.
+    fn phone(&self) -> u8 {
+        // 9 is a hub.
+        if self.vendor == APPLE || self.accessory() || hex(&self.folder, "bDeviceClass") == Some(9) {
+            return 0;
         }
-        let Ok(parts) = fs::read_dir(&self.folder) else { return false };
-        parts.flatten().any(|part| {
-            let part = part.path();
-            let class = |file| hex(&part, file).unwrap_or(0xFFFF);
-            let said = word(&part, "interface").unwrap_or_default().to_uppercase();
+        let Ok(parts) = fs::read_dir(&self.folder) else { return 0 };
+        let parts: Vec<PathBuf> = parts.flatten().map(|p| p.path()).filter(|p| p.join("bInterfaceClass").is_file()).collect();
+        let class = |part: &Path, file| hex(part, file).unwrap_or(0xFFFF);
+        let sure = parts.iter().any(|part| {
+            let said = word(part, "interface").unwrap_or_default().to_uppercase();
             matches!(
-                (class("bInterfaceClass"), class("bInterfaceSubClass"), class("bInterfaceProtocol")),
+                (class(part, "bInterfaceClass"), class(part, "bInterfaceSubClass"), class(part, "bInterfaceProtocol")),
                 (0x06, 0x01, 0x01) | (0xff, 0x42, 0x01)
             ) || ["MTP", "PTP", "ADB", "RNDIS"].iter().any(|word| said.contains(word))
-        })
+        });
+        // These makers also sell mice, sound cards, cameras, printers and Bluetooth sticks.
+        let other = !parts.is_empty() && parts.iter().all(|p| matches!(class(p, "bInterfaceClass"), 0x01 | 0x03 | 0x07 | 0x0b | 0x0e | 0xe0));
+        if sure { 2 } else { (MAKERS.contains(&self.vendor) && !other) as u8 }
+    }
+
+    /// For the log: the numbers of its maker and model, which tell nothing about the person.
+    fn numbers(&self) -> String {
+        format!("{:04x}:{:04x}", self.vendor, self.product)
     }
 }
 
@@ -174,33 +190,67 @@ fn devices() -> Vec<Device> {
 
 // MARK: - Accessory mode
 
+const NO_PHONE: &str = "This PC doesn't see a phone on a cable. Use a cable that carries data, unlock the phone and choose File transfer in its USB notification.";
 const NO_ENTRY: &str = "This PC doesn't let NewExplorer Companion use the phone's cable. Unplug the phone and plug it in again.";
-const NOT_ABLE: &str = "This phone can't use the cable this way. Unlock it, plug it in again and try once more. Wi-Fi still works.";
+const NO_MODE: &str = "This phone didn't agree to the USB connection. Unlock it, choose File transfer in its USB notification and try once more. Wi-Fi still works.";
+const NO_RETURN: &str = "The phone agreed to use the cable but didn't come back. Unplug it, plug it in again and try once more.";
+const IN_USE: &str = "Another program on this PC uses the phone's cable. Close the phone's folder in the file manager, plug the phone in again and try once more.";
+const NO_PIPE: &str = "The phone is on the cable, but the connection didn't open. Unplug it, plug it in again and try once more.";
+
+/// One line for each step, and the same one only once in a row. Each has "USB cable" in it, to be found by.
+fn note(step: String) {
+    static LAST: Mutex<String> = Mutex::new(String::new());
+    let mut last = LAST.lock().unwrap_or_else(|p| p.into_inner());
+    if *last != step {
+        crate::nxlog::log(&format!("USB cable: {step}"));
+        *last = step;
+    }
+}
 
 fn enter(node: &Path) -> io::Result<File> {
     OpenOptions::new().read(true).write(true).open(node)
 }
 
+fn why(e: &io::Error, other: &'static str) -> &'static str {
+    match e.raw_os_error() {
+        Some(libc::EACCES | libc::EPERM) => NO_ENTRY,
+        Some(libc::EBUSY) => IN_USE,
+        _ => other,
+    }
+}
+
 /// Asks the phone to go into accessory mode. It then leaves the bus and comes back as an accessory.
 fn ask(d: &Device) -> Result<(), &'static str> {
-    let file = enter(&d.node).map_err(|e| if e.kind() == io::ErrorKind::PermissionDenied { NO_ENTRY } else { NOT_ABLE })?;
-    let failed = |step: &'static str| {
-        move |e: io::Error| {
-            crate::nxlog::log(&format!("USB cable: accessory mode failed at {step}: {:?}", e.raw_os_error()));
-            NOT_ABLE
-        }
+    let failed = |step: &'static str, e: io::Error| {
+        note(format!("{} failed at {step}, error {}", d.numbers(), e.raw_os_error().unwrap_or(0)));
+        why(&e, NO_MODE)
     };
+    let file = enter(&d.node).map_err(|e| failed("opening", e))?;
     let mut version = [0u8; 2];
-    let n = control(&file, true, 51, 0, &mut version).map_err(failed("version"))?;
-    if n < 2 || u16::from_le_bytes(version) == 0 {
-        return Err(NOT_ABLE);
+    let mut n = control(&file, true, 51, 0, &mut version);
+    // A phone that was just plugged in can be busy with the PC's file manager.
+    for _ in 0..3 {
+        if n.is_ok() {
+            break;
+        }
+        thread::sleep(Duration::from_millis(400));
+        n = control(&file, true, 51, 0, &mut version);
+    }
+    let n = n.map_err(|e| failed("the version", e))?;
+    let version = u16::from_le_bytes(version);
+    note(format!("{} answered with version {version} of accessory mode", d.numbers()));
+    if n < 2 || version == 0 {
+        return Err(NO_MODE);
     }
     for (index, name) in NAMES.iter().enumerate() {
         let mut text = name.as_bytes().to_vec();
         text.push(0);
-        control(&file, false, 52, index as u16, &mut text).map_err(failed("name"))?;
+        control(&file, false, 52, index as u16, &mut text).map_err(|e| failed("the names", e))?;
     }
-    control(&file, false, 53, 0, &mut []).map_err(failed("start"))?;
+    // A phone may leave the bus before it has answered this one, so only its return counts.
+    if let Err(e) = control(&file, false, 53, 0, &mut []) {
+        note(format!("{} gave error {} at the start", d.numbers(), e.raw_os_error().unwrap_or(0)));
+    }
     Ok(())
 }
 
@@ -398,43 +448,74 @@ pub fn watch(cfg: CableConfig, stop: Arc<AtomicBool>) {
         let mut memory = Memory::load(cfg.memory.clone());
         // The phone that was asked last and what it said. It isn't asked again by itself while it stays plugged in.
         let mut asked: Option<(Device, &'static str)> = None;
+        // Someone pressed the button with no phone in sight. One that shows up soon after is meant.
+        let mut wanted: Option<Instant> = None;
         while !stop.load(Ordering::Relaxed) {
             let wish = cable::wish(Duration::from_secs(1));
             let all = devices();
-            // Only a phone that this program put in that mode, now or before a restart.
-            if let Some(d) = all.iter().find(|d| d.accessory() && memory.has(&d.serial)) {
+            if let Some(d) = all.iter().find(|d| d.accessory()) {
                 asked = None;
-                if wish == Some(false) {
-                    memory.set(&d.serial, false);
-                    leave(d);
-                    continue;
+                wanted = None;
+                match wish {
+                    Some(true) => memory.set(&d.serial, true),
+                    Some(false) => {
+                        memory.set(&d.serial, false);
+                        leave(d);
+                        continue;
+                    }
+                    None => {}
                 }
-                use_cable(d, &cfg, &stop);
+                if memory.has(&d.serial) {
+                    use_cable(d, &cfg, &stop);
+                } else {
+                    // Left in that mode by an earlier time, since not every phone leaves it when it's told to.
+                    cable::show(Stage::Plugged, &d.name, "");
+                }
                 continue;
             }
-            let phones: Vec<&Device> = all.iter().filter(|d| d.phone()).collect();
-            let Some(d) = phones.iter().find(|d| memory.has(&d.serial)).or(phones.first()).copied() else {
+            let mut phones: Vec<&Device> = all.iter().filter(|d| d.phone() > 0).collect();
+            phones.sort_by_key(|d| (!memory.has(&d.serial), 2 - d.phone()));
+            let Some(d) = phones.first().copied() else {
                 asked = None;
-                cable::show(Stage::Unplugged, "", "");
+                match wish {
+                    Some(true) => {
+                        wanted = Some(Instant::now());
+                        note(format!("no phone among {}", all.iter().map(Device::numbers).collect::<Vec<_>>().join(" ")));
+                    }
+                    Some(false) => wanted = None,
+                    None => {}
+                }
+                wanted = wanted.filter(|at| at.elapsed() < Duration::from_secs(120));
+                cable::show(Stage::Unplugged, "", if wanted.is_some() { NO_PHONE } else { "" });
                 continue;
             };
+            let now = wish == Some(true) || wanted.take().is_some();
             if wish == Some(false) {
                 memory.set(&d.serial, false);
             }
             let before = asked.as_ref().filter(|(a, _)| a == d).map(|(_, note)| *note);
-            if wish == Some(true) || memory.has(&d.serial) && before.is_none() {
+            if now || memory.has(&d.serial) && before.is_none() {
                 memory.set(&d.serial, true);
                 cable::show(Stage::Asking, &d.name, "");
-                let note = match ask(d) {
+                let said = match ask(d) {
                     Err(why) => why,
-                    // It takes a moment to come back. The next rounds find it as an accessory.
-                    Ok(()) if came_back(&d.serial, &stop) => continue,
-                    Ok(()) => NOT_ABLE,
+                    // It takes a moment to come back. The next round finds it as an accessory.
+                    Ok(()) => match came_back(&stop) {
+                        Some(back) => {
+                            // Some phones have another number in this mode.
+                            memory.set(&back.serial, true);
+                            continue;
+                        }
+                        None => {
+                            note(format!("{} didn't come back", d.numbers()));
+                            NO_RETURN
+                        }
+                    },
                 };
-                cable::show(Stage::Failed, &d.name, note);
-                asked = Some((d.clone(), note));
-            } else if let Some(note) = before {
-                cable::show(Stage::Failed, &d.name, note);
+                cable::show(Stage::Failed, &d.name, said);
+                asked = Some((d.clone(), said));
+            } else if let Some(said) = before {
+                cable::show(Stage::Failed, &d.name, said);
             } else {
                 cable::show(Stage::Plugged, &d.name, "");
             }
@@ -442,21 +523,26 @@ pub fn watch(cfg: CableConfig, stop: Arc<AtomicBool>) {
     });
 }
 
-fn came_back(serial: &str, stop: &AtomicBool) -> bool {
-    for _ in 0..50 {
-        if stop.load(Ordering::Relaxed) || devices().iter().any(|d| d.accessory() && d.serial == serial) {
-            return true;
+/// The phone as an accessory, once it is there. There was none before it was asked.
+fn came_back(stop: &AtomicBool) -> Option<Device> {
+    for _ in 0..75 {
+        if stop.load(Ordering::Relaxed) {
+            return None;
+        }
+        if let Some(d) = devices().into_iter().find(Device::accessory) {
+            note(format!("the phone came back as {}", d.numbers()));
+            return Some(d);
         }
         thread::sleep(Duration::from_millis(200));
     }
-    false
+    None
 }
 
 fn use_cable(d: &Device, cfg: &CableConfig, stop: &Arc<AtomicBool>) {
-    // The rule for the device can come a moment after the device.
+    // The rule for the device can come a moment after the device, and other programs look at it first.
     let mut opened = UsbPipe::open(&d.node);
-    for _ in 0..20 {
-        if opened.is_ok() || stop.load(Ordering::Relaxed) {
+    for _ in 0..30 {
+        if opened.is_ok() || stop.load(Ordering::Relaxed) || !d.node.exists() {
             break;
         }
         thread::sleep(Duration::from_millis(150));
@@ -465,10 +551,11 @@ fn use_cable(d: &Device, cfg: &CableConfig, stop: &Arc<AtomicBool>) {
     let pipe = match opened {
         Ok(pipe) => pipe,
         Err(e) => {
-            crate::nxlog::log(&format!("USB cable: the accessory didn't open: {:?}", e.raw_os_error()));
-            return cable::show(Stage::Failed, &d.name, if e.kind() == io::ErrorKind::PermissionDenied { NO_ENTRY } else { NOT_ABLE });
+            note(format!("{} didn't open, error {}", d.numbers(), e.raw_os_error().unwrap_or(0)));
+            return cable::show(Stage::Failed, &d.name, why(&e, NO_PIPE));
         }
     };
+    note(format!("{} is open, waiting for the app", d.numbers()));
     let over = Arc::new(AtomicBool::new(false));
     // Someone who wants Wi-Fi back doesn't wait for a phone that stopped reading.
     let watcher = {
@@ -530,13 +617,19 @@ mod tests {
             device(&d).unwrap()
         };
         let phone = make("phone", "04e8", "6860", ["06", "01", "01", "MTP"]);
-        assert!(phone.phone() && !phone.accessory());
+        assert!(phone.phone() == 2 && !phone.accessory());
         assert_eq!((phone.name.as_str(), phone.node.to_str().unwrap()), ("Samsung Galaxy", "/dev/bus/usb/001/007"));
-        assert!(make("old", "0bb4", "0c02", ["ff", "ff", "00", "MTP"]).phone());
-        assert!(!make("mouse", "046d", "c077", ["03", "01", "02", ""]).phone());
-        assert!(!make("iphone", "05ac", "12a8", ["06", "01", "01", "PTP"]).phone());
+        assert!(make("old", "0bb4", "0c02", ["ff", "ff", "00", "MTP"]).phone() == 2);
+        // Set to charge only, with nothing to go by but the maker.
+        assert_eq!(make("charging", "2717", "ff08", ["ff", "ff", "ff", ""]).phone(), 1);
+        assert_eq!(make("mouse", "17ef", "6019", ["03", "01", "02", ""]).phone(), 0);
+        assert_eq!(make("stick", "0781", "5567", ["08", "06", "50", ""]).phone(), 0);
+        assert_eq!(make("iphone", "05ac", "12a8", ["06", "01", "01", "PTP"]).phone(), 0);
         let on = make("on", "18d1", "2d01", ["ff", "ff", "00", "Android Accessory Interface"]);
-        assert!(on.accessory() && !on.phone());
+        assert!(on.accessory() && on.phone() == 0);
+        // The rule for udev knows the same makers.
+        let rules = include_str!("../../Linux/70-newexplorer-companion.rules");
+        assert!(MAKERS.iter().all(|m| rules.contains(&format!("{m:04x}"))));
         fs::remove_dir_all(dir).unwrap();
     }
 }

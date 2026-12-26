@@ -6,4 +6,8 @@ ENV{DEVTYPE}!="usb_device", GOTO="newexplorer_end"
 ATTR{idVendor}=="05ac", GOTO="newexplorer_end"
 ATTR{idVendor}=="18d1", ATTR{idProduct}=="2d0[0-5]", TAG+="uaccess"
 ENV{ID_USB_INTERFACES}=="*:060101:*|*:ffff00:*|*:ff4201:*", TAG+="uaccess"
+# A phone that is set to charge only doesn't say what it is. These are the makers in Companion/src/cable_usb.rs. A mouse of the
+# same maker isn't meant.
+ENV{ID_USB_INTERFACES}==":03*:", GOTO="newexplorer_end"
+ATTR{idVendor}=="04e8|18d1|2717|22d9|2a70|12d1|339b|2d95|22b8|0fce|1004|0bb4|19d2|1bbb|2a45|0b05|17ef|0421|2e04|2ae5|05c6|0e8d|1782|1f3a|2207|109b|29a9", TAG+="uaccess"
 LABEL="newexplorer_end"

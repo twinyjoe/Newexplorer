@@ -704,7 +704,7 @@ fn handle_connection(
             let pairing = crate::trust::clean_pairing_id(head.header("x-nx-pairing-id"));
             let (code, reason, body) = match (info, pairing) {
                 (Some(info), Some(pairing)) => pairing_answer(config.phone_tunnels.offer_pairing(&pairing, &info)),
-                (Some(_), None) => (409, "Conflict", "Update NewExplorer on the iPhone to pair with this PC.".to_string()),
+                (Some(_), None) => (409, "Conflict", "Update NewExplorer on the phone to pair with this PC.".to_string()),
                 _ => (400, "Bad Request", "The phone's id, pairing and key are needed.".to_string()),
             };
             let ctype = if body.starts_with('{') { "application/json" } else { "text/plain; charset=utf-8" };
@@ -815,7 +815,7 @@ fn handle_connection(
                 403,
                 "Forbidden",
                 "text/plain; charset=utf-8",
-                b"Pair this iPhone with the PC first (Trust this PC in NewExplorer). Other WebDAV apps need \"Allow other WebDAV apps (shared password)\" on in NewExplorer Companion.",
+                b"Pair this phone with the PC first (Trust this PC in NewExplorer). Other WebDAV apps need \"Allow other WebDAV apps (shared password)\" on in NewExplorer Companion.",
                 false,
                 &[(SHARE_HEADER, "pair")],
             )?;
@@ -2888,7 +2888,7 @@ mod tests {
         let peer = crate::tls::peer_id(Some(&tls), &conf);
         assert_eq!(peer.len(), 64);
         assert!(peer.bytes().all(|b| b.is_ascii_digit() || (b'A'..=b'F').contains(&b)), "{peer}");
-        assert_eq!(peer, tls.fingerprint().replace(':', ""), "the iPhone's pin without colons");
+        assert_eq!(peer, tls.fingerprint().replace(':', ""), "the phone's pin without colons");
         let again = CompanionTls::load_or_create(&conf).unwrap();
         assert_eq!(crate::tls::peer_id(Some(&again), &conf), peer, "same certificate after a restart");
 

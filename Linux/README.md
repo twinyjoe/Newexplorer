@@ -5,7 +5,7 @@ The same Companion as on Windows: the engine (`Companion/`) and its window (`Win
 ## Install
 
 ```
-sudo apt install ./newexplorer-companion_2.0.80+linux2_amd64.deb
+sudo apt install ./newexplorer-companion_2.0.80+linux3_amd64.deb
 ```
 
 A browser may save the file without `.deb`, and then `apt` refuses it. Give it that ending first.
@@ -20,7 +20,15 @@ sudo ufw allow "NewExplorer Companion"
 
 ## The USB cable of an Android phone
 
-Plug the phone in, unlock it, and press **Switch to USB** on Home. The phone asks whether NewExplorer may open: agree there. Home then says **Connected · USB**. **Switch to Wi-Fi** ends it, and the phone shows its files to the PC's own file manager again. How it works is in `Android/context/specs/10-usb-cable.md`. The package brings a rule for udev, so that the person at the PC may use the cable.
+Plug the phone in, unlock it, and press **Switch to USB** on Home. The phone asks whether NewExplorer may open: agree there. Home then says **Connected · USB**. **Switch to Wi-Fi** ends it, and the phone shows its files to the PC's own file manager again. How it works is in `Android/context/specs/10-usb-cable.md`.
+
+If the files don't show, Home says why and what to press. The usual reason is that **Open this phone on a PC** is off on the phone, under **Connections**. Each step is also a line in the log:
+
+```
+grep -i "usb cable" ~/.config/newexplorer/companion.log | tail -15
+```
+
+ The package brings a rule for udev, so that the person at the PC may use the cable.
 
 ## Remove
 
@@ -52,4 +60,4 @@ Raise `Linux/revision` for a new package of the same Companion version.
 | Start at sign-in | `~/.config/autostart`. |
 | Window | Solid instead of see-through. |
 
-Missing for now: the tray icon, small pictures and previews of the PC's own photos and PDFs, text search in pictures, STEP and OpenSCAD files, opening `.iso` files as a drive, updates sent from the phone, and the PC's battery and time zone in reports. An iPhone on a cable needs `usbmuxd`, which wasn't tried. The page calls every phone "iPhone", as on Windows.
+Missing for now: the tray icon, small pictures and previews of the PC's own photos and PDFs, text search in pictures, STEP and OpenSCAD files, opening `.iso` files as a drive, updates sent from the phone, and the PC's battery and time zone in reports. An iPhone on a cable needs `usbmuxd`, which wasn't tried.

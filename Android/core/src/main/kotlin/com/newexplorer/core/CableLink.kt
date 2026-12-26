@@ -59,6 +59,8 @@ class CableLink(
     @Volatile var pcName = ""
         private set
     val ended get() = over
+    /** What the PC is told about this phone's files: "on", "off", "unpaired" or "refused". Its window says what to do. */
+    @Volatile private var share = ""
 
     fun start() = apply {
         thread("cable-in") { read() }
@@ -191,11 +193,20 @@ class CableLink(
         if (new) drop()
         session = from
         heard++
-        send(HELLO, data = Json.write(mapOf("nx" to 1, "phone" to phone, "name" to phoneName)).toByteArray())
+        greet()
         pcName = said["pc"].toString().take(64)
         pc = pin
         if (new) told(this)
         return true
+    }
+
+    private fun greet() = send(HELLO, data = Json.write(mapOf("nx" to 1, "phone" to phone, "name" to phoneName, "share" to share)).toByteArray())
+
+    /** Says it again when it changed. A Companion that doesn't know the word leaves it out. Not on the main thread. */
+    fun shares(now: String) {
+        if (share == now) return
+        share = now
+        if (pc != null) runCatching { greet() }
     }
 
     // MARK: Connections

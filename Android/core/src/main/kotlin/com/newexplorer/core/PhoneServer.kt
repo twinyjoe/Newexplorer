@@ -561,7 +561,7 @@ class PhoneServer(
 
     private companion object {
         /** Only what is really here. Companion then leaves the rest alone. */
-        val FEATURES = listOf("photo-preview")
+        val FEATURES = listOf("photo-preview", "android")
         val REASONS = mapOf(
             200 to "OK", 201 to "Created", 204 to "No Content", 206 to "Partial Content", 400 to "Bad Request", 401 to "Unauthorized",
             403 to "Forbidden", 404 to "Not Found", 409 to "Conflict", 412 to "Precondition Failed", 415 to "Unsupported Media Type",
