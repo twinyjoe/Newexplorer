@@ -34,7 +34,7 @@ class Connections(private val screen: MainActivity, private val actions: Actions
     private fun access() {
         val able = app.servers.all.filter(app.access::possible)
         when {
-            able.isEmpty() -> tell(screen, "Add the PC first", "Scan the QR code on the Home page of NewExplorer Companion on your PC. After that, the PC can open this phone if you let it.")
+            able.isEmpty() -> tell(screen, "Add the PC first", "Scan the QR code in NewExplorer Companion on your PC, in Settings under Connections. After that, the PC can open this phone if you let it.")
             able.size == 1 -> access(able[0])
             else -> choices(screen, "Open this phone on", able.map { Choice(R.drawable.ic_pc, it.title, if (it.opens) "On" else "Off") { access(it) } })
         }
@@ -79,7 +79,7 @@ class Connections(private val screen: MainActivity, private val actions: Actions
     fun add(pane: Pane) = choices(screen, "Add a PC or server", adding(pane))
 
     private fun adding(pane: Pane): List<Choice> = listOf(
-        Choice(R.drawable.ic_qr, "Scan the code of your PC", "NewExplorer Companion shows it on its Home page") {
+        Choice(R.drawable.ic_qr, "Scan the code of your PC", "It’s in NewExplorer Companion, in Settings under Connections") {
             screen.startActivityForResult(Intent(screen, ScanActivity::class.java), ScanActivity.REQUEST)
         },
         Choice(R.drawable.ic_pc, "Enter the PC’s address", "NewExplorer Companion, without a camera") { companion(pane) },
@@ -255,7 +255,7 @@ class Connections(private val screen: MainActivity, private val actions: Actions
     // MARK: NewExplorer Companion
 
     private fun companion(pane: Pane) {
-        val address = field(screen, "Address on Companion’s Home page", "https://", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI)
+        val address = field(screen, "Address in Companion’s settings", "https://", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI)
         val token = field(screen, "Password, such as K7JK-8BAZ-577T", type = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS)
         form("NewExplorer Companion", { for (field in listOf(address, token)) addView(field) }) { form ->
             val url = runCatching { WebDavBackend.address(words(address)) }.getOrElse {
@@ -288,7 +288,7 @@ class Connections(private val screen: MainActivity, private val actions: Actions
     }
 
     private fun pairAgain(pane: Pane, server: Server) = tell(
-        screen, "Pair again", "Scan the QR code on the Home page of NewExplorer Companion on “${server.title}”, from “Add a PC or server” in pane ${pane.label}.",
+        screen, "Pair again", "Scan the QR code in NewExplorer Companion on “${server.title}”, in Settings under Connections, from “Add a PC or server” in pane ${pane.label}.",
     )
 
     private fun companion(server: Server) = server.backend() as CompanionBackend

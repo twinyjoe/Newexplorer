@@ -70,7 +70,7 @@ class MainActivity : Activity() {
         val link = intent?.takeIf { it.action == Intent.ACTION_VIEW }?.dataString ?: return
         intent.data = null
         val code = PairingLink.parse(link)
-        if (code == null) tell(this, "This code can’t be used", "Scan the QR code on the Home page of NewExplorer Companion on your PC.")
+        if (code == null) tell(this, "This code can’t be used", "Scan the QR code in NewExplorer Companion on your PC, in Settings under Connections.")
         else actions.connections.found(app.panes[app.active], code)
     }
 

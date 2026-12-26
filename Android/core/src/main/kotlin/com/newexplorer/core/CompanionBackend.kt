@@ -10,7 +10,7 @@ import java.security.MessageDigest
 import java.security.SecureRandom
 
 /**
- * What the QR code on Companion's Home page holds:
+ * What the QR code in Companion's settings holds:
  * `nxcompanion://pair?v=1&url=https://…&token=…&fp=<64 hex digits>&name=<PC name>`.
  */
 data class PairingLink(val address: String, val token: String, val fingerprint: String, val pcName: String) {

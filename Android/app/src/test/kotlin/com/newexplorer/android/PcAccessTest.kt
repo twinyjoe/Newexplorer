@@ -79,7 +79,7 @@ class PcAccessTest {
     private fun Screen<MainActivity>.pair(approve: Boolean) {
         tap("Connections")
         tap("Enter the PC’s address")
-        type("Address on Companion’s Home page", pc.address)
+        type("Address in Companion’s settings", pc.address)
         type("Password, such as K7JK-8BAZ-577T", pc.token)
         tap("Connect")
         tap("Trust")

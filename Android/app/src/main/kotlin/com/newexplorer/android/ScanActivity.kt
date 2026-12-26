@@ -61,7 +61,7 @@ class ScanActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         preview = TextureView(this)
-        words = label(this, "Point the camera at the QR code on the Home page of NewExplorer Companion.", 16f, R.color.words).apply {
+        words = label(this, "Point the camera at the QR code in NewExplorer Companion, in Settings under Connections.", 16f, R.color.words).apply {
             gravity = Gravity.CENTER
             setBackgroundColor(color(R.color.bar))
             setPadding(dp(20), dp(16), dp(20), dp(16))
@@ -203,7 +203,7 @@ class ScanActivity : Activity() {
     private fun seen(text: String) {
         if (done) return
         if (PairingLink.parse(text) == null) {
-            words.text = "This code isn’t from NewExplorer Companion. Its code is on Companion’s Home page on your PC."
+            words.text = "This code isn’t from NewExplorer Companion. Its code is in Companion on your PC, in Settings under Connections."
             return
         }
         done = true

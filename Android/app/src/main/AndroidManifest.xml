@@ -40,7 +40,7 @@
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
-            <!-- The QR code on Companion's Home page, when the phone's own camera reads it. -->
+            <!-- The QR code in Companion's settings, when the phone's own camera reads it. -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW"/>
                 <category android:name="android.intent.category.DEFAULT"/>
