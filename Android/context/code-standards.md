@@ -44,6 +44,7 @@
 - `app`: Robolectric on Android 14's own framework. Tests use the screen by its words and then look at the disk.
 - Test every refusal too: wrong password, changed file, full disk, broken archive, cancelled copy.
 - A bug fix comes with a test that fails without it.
+- Run the finished APK on Android 13 as in `nosdk/phone/README.md` after a change to a screen. It has found what no test did.
 - Look at the pictures in `nosdk/build/apk/screens` after a change to a screen: light, dark, turned, small with large text.
 - `:apk:engineTest` runs the engine's tests on the rewritten classes that go into the APK, with a Java that lacks RMI, LDAP and Kerberos, as Android does.
 - `:apk:apk` ends with a check of the finished APK. A new line in `nosdk/api/exceptions.txt` needs a look at the code that makes the call.

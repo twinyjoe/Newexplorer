@@ -2,7 +2,7 @@
 
 A file manager with two panes for Android 8 and later. It copies and moves files between the phone, NewExplorer Companion on a Windows or Linux PC, and SMB, SFTP and WebDAV servers. It opens archives, 3D models, toolpaths, drawings, Markdown and code.
 
-This is an early version. It builds, and its automatic tests pass. Version 0.1.83 works on a phone. Version 0.1.84 can use a USB cable to a PC with Linux, and **has not run on a phone yet.** What is tested and what is missing is in [context/progress-tracker.md](context/progress-tracker.md).
+This is an early version. It builds, and its automatic tests pass. Version 0.1.84 works on a phone, over Wi-Fi and a USB cable. Version 0.1.86 has a new glass look and new motion. It ran on Android 13 in a virtual computer, and **has not run on a phone yet.** What is tested and what is missing is in [context/progress-tracker.md](context/progress-tracker.md).
 
 ## Build with Android Studio
 

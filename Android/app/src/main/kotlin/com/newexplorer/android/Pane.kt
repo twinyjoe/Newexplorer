@@ -30,6 +30,12 @@ data class Location(val backend: Backend?, val path: String = "/") {
     }
 }
 
+/** Which way a pane went: into something, or back out of it. */
+enum class Move { IN, OUT }
+
+/** Where a list stands: its first row, and how far that one is from the top. */
+class Spot(val row: Int, val offset: Int)
+
 /** One half of the screen: its folder, what it shows, and what is ticked. The view only draws this. */
 class Pane(val label: String) {
     var location = Location(null)
@@ -56,12 +62,23 @@ class Pane(val label: String) {
         private set
     var loading: Job? = null
         private set
-    var view: ((moved: Boolean) -> Unit)? = null
+    /** False from the tap on a folder until its files are here or can't be read. Until then [rows] are none. */
+    var arrived = true
+        private set
+
+    /** Draws this pane. It is told which way the pane went, or null when it is still at the same place. */
+    var view: ((Move?) -> Unit)? = null
+
+    /** Where the lists stood that were left, so the way back leads to the same row. */
+    val spots = object : LinkedHashMap<Location, Spot>() {
+        override fun removeEldestEntry(eldest: Map.Entry<Location, Spot>) = size > 200
+    }
 
     val canGoBack get() = back.isNotEmpty() || !location.isHome
     val canGoUp get() = location.backend != null
 
     fun open(next: Location, remember: Boolean = true) {
+        val how = if (!remember || leadsTo(next)) Move.OUT else Move.IN
         if (remember && next != location) {
             back += location
             if (back.size > 100) back.removeAt(0)
@@ -73,8 +90,12 @@ class Pane(val label: String) {
         all = emptyList()
         search = ""
         clear()
-        load(moved = true)
+        load(how)
     }
+
+    /** Whether [next] lies on the way back to the places. */
+    private fun leadsTo(next: Location) = next.isHome || next.backend === location.backend && next.path != location.path &&
+        (next.path == "/" || location.path.startsWith(next.path + "/"))
 
     fun goBack(): Boolean {
         if (selecting) {
@@ -97,37 +118,66 @@ class Pane(val label: String) {
     }
 
     /** Reads the folder again. What is ticked and where the list stands stay as they are. */
-    fun load(moved: Boolean = false) {
+    fun load(how: Move? = null) {
         loading?.cancel()
         loading = null
         problem = null
+        ordering?.cancel()
         val (backend, path) = location
+        if (how != null) rows = emptyList()
+        arrived = how == null && arrived || backend == null
         if (backend == null) {
             rows = emptyList()
-            tell(moved)
+            tell(how)
             return
         }
-        loading = Job.start({ backend.shown(path) }, { failed ->
+        val order = order()
+        loading = Job.start({ backend.shown(path).let { it to order.of(it) } }, { failed ->
             loading = null
+            arrived = true
             all = emptyList()
+            rows = emptyList()
             problem = words(failed)
-            arrange()
-        }) { found ->
+            tell()
+        }) { (found, shown) ->
             loading = null
+            arrived = true
             all = found
             selected.retainAll(found.map { it.path }.toSet())
             if (selected.isEmpty()) selecting = false
-            if (search.isNotEmpty() && subfolders) find(search, true) else arrange()
+            when {
+                search.isNotEmpty() && subfolders -> find(search, true)
+                order == order() -> put(shown)
+                // Something was typed or chosen meanwhile.
+                else -> arrange()
+            }
         }
-        tell(moved)
+        tell(how)
     }
 
+    /** What is shown of a folder, and in which order. Working it out takes a while for thousands of files. */
+    private data class Order(val words: String, val hidden: Boolean, val sorting: Sorting, val own: Boolean) {
+        fun of(all: List<Entry>): List<Entry> {
+            val shown = all.filter { (hidden || !it.name.startsWith(".")) && (words.isEmpty() || words in it.name.lowercase()) }
+            return if (own) shown else Sort.apply(shown, sorting)
+        }
+    }
+
+    // Photos keeps its own order: the newest first, and its folders as they come.
+    private fun order() = Order(search.trim().lowercase(), showHidden, sorting, location.backend is PhotosBackend && sorting == Sorting())
+    private var ordering: Job? = null
+
     private fun arrange() {
-        val words = search.trim().lowercase()
-        // Photos keeps its own order: the newest first, and its folders as they come.
-        val own = location.backend is PhotosBackend && sorting == Sorting()
-        val shown = all.filter { (showHidden || !it.name.startsWith(".")) && (words.isEmpty() || words in it.name.lowercase()) }
-        rows = if (own) shown else Sort.apply(shown, sorting)
+        ordering?.cancel()
+        val order = order()
+        val now = all
+        if (now.size < 400) return put(order.of(now))
+        ordering = Job.start({ order.of(now) }) { put(it) }
+    }
+
+    /** The same rows again are no news, so the list doesn't work for them. */
+    private fun put(shown: List<Entry>) {
+        if (shown != rows) rows = shown
         tell()
     }
 
@@ -211,7 +261,7 @@ class Pane(val label: String) {
     /** What an action works on: the ticked items, in the order they are shown. */
     fun chosen(): List<Source> = location.backend?.let { backend -> rows.filter { it.path in selected }.map { Source(backend, it) } }.orEmpty()
 
-    private fun tell(moved: Boolean = false) {
-        view?.invoke(moved)
+    private fun tell(how: Move? = null) {
+        view?.invoke(how)
     }
 }

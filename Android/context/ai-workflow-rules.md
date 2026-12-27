@@ -24,7 +24,7 @@ Build one unit after the other from [specs/00-build-plan.md](specs/00-build-plan
 
 ## What the tests can't show
 
-- The tests run on a computer's Java, never on Android's. Do not call something working on a phone before a phone has run it.
+- The tests run on a computer's Java. `nosdk/phone` runs the app on Android's own, but shows nothing of speed, camera or cable. Do not call something working on a phone before a phone has run it.
 - Raise `app/version.properties` with every APK that is handed out, and sign it with the same key, so it installs over the last one.
 
 ## Protected files

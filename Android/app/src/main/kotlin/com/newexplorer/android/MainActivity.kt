@@ -18,12 +18,93 @@ import android.widget.ProgressBar
 import android.widget.TextView
 import com.newexplorer.core.PairingLink
 
+/** A page of the app: the landscape from edge to edge, and on it a column that keeps clear of Android's own bars. */
+fun Activity.screen(build: LinearLayout.() -> Unit): View {
+    // The older flags, because they work the same on every version this app runs on.
+    @Suppress("DEPRECATION")
+    window.decorView.systemUiVisibility = window.decorView.systemUiVisibility or View.SYSTEM_UI_FLAG_LAYOUT_STABLE or
+        View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+    return FrameLayout(this).apply {
+        background = Glass.Backdrop(context)
+        addView(column(context) {
+            fitsSystemWindows = true
+            clipChildren = false
+            build()
+        })
+    }
+}
+
+/** How the next page comes and this one goes, in the place of the phone's own way. */
+@Suppress("DEPRECATION")
+fun Activity.glide(comes: Int, goes: Int) = overridePendingTransition(comes, goes)
+
+/** The two tabs, with a drop of glass that flows to the open one. */
+class Tabs(context: Context, tap: (Int) -> Unit) : FrameLayout(context) {
+    private val glass = GlassBar(context)
+    private val drop = View(context)
+    private val names = List(2) { index ->
+        label(context, "", 14f).oneLine().apply {
+            gravity = Gravity.CENTER
+            minHeight = context.dp(48)
+            setPadding(context.dp(14), 0, context.dp(14), 0)
+            setOnClickListener { tap(index) }
+            Motion.press(this, 0.95f)
+        }
+    }
+    private var open = 0
+    private var place = 0f
+    private var run: Motion.Run? = null
+
+    init {
+        drop.background = context.touchable(R.color.blob, 20)
+        glass.addView(FrameLayout(context).apply {
+            addView(drop, LayoutParams(0, context.dp(40), Gravity.CENTER_VERTICAL))
+            addView(row(context) { names.forEach { addView(it, box(0, weight = 1f)) } }, LayoutParams(LayoutParams.MATCH_PARENT, context.dp(48)))
+            addOnLayoutChangeListener { _, left, _, right, _, oldLeft, _, oldRight, _ -> if (right - left != oldRight - oldLeft) post { flow(place) } }
+        }, box(height = context.dp(48)))
+        addView(glass)
+        clipChildren = false
+    }
+
+    fun show(titles: List<Pair<String, String>>, active: Int, move: Boolean) {
+        titles.forEachIndexed { index, (letter, title) ->
+            val chosen = index == active
+            names[index].apply {
+                val words = "$letter  $title"
+                if (text.toString() != words) text = words
+                setTextColor(context.color(if (chosen) R.color.on_blob else R.color.quiet))
+                typeface = if (chosen) android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL) else android.graphics.Typeface.DEFAULT
+                contentDescription = "Tab $letter, $title" + if (chosen) ", open" else ""
+            }
+        }
+        if (active == open && place == active.toFloat()) return
+        if (active == open && run != null) return
+        open = active
+        run?.stop()
+        if (move && isLaidOut) run = Motion.run(Motion.lively, place, active.toFloat(), end = { run = null }, step = ::flow) else flow(active.toFloat())
+    }
+
+    /** On its way the drop is drawn out, and it gathers again where it stops. */
+    private fun flow(to: Float) {
+        place = to
+        val room = (drop.parent as View).width
+        if (room == 0) return
+        val half = room / 2f
+        val edge = context.dp(4)
+        if (drop.layoutParams.width != (half - 2 * edge).toInt()) drop.layoutParams = drop.layoutParams.apply { width = (half - 2 * edge).toInt() }
+        val mirrored = layoutDirection == View.LAYOUT_DIRECTION_RTL
+        drop.translationX = (if (mirrored) -1 else 1) * (to * half + edge)
+        val between = 1 - Math.abs(2 * (to.coerceIn(0f, 1f) - 0.5f))
+        drop.scaleX = 1 + 0.16f * between
+        drop.scaleY = 1 - 0.10f * between
+    }
+}
+
 /** Two panes, or one at a time with tabs, and the bar of the running operation. */
 class MainActivity : Activity() {
     private val actions by lazy { Actions(this) }
-    private lateinit var root: LinearLayout
-    private lateinit var panesBox: LinearLayout
-    private lateinit var tabs: LinearLayout
+    private lateinit var panes: Panes
+    private lateinit var tabs: Tabs
     private lateinit var layoutButton: android.widget.ImageButton
     private lateinit var workBar: LinearLayout
     private lateinit var workTitle: TextView
@@ -36,27 +117,26 @@ class MainActivity : Activity() {
     private var asked: Work.Question? = null
     private var hadAccess = false
     private var ticking = false
+    private val pace = Pace(this)
 
     override fun attachBaseContext(base: Context) = super.attachBaseContext(Settings.looked(base))
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         app.panes.forEach { it.hidden(app.settings.hidden) }
-        root = column(this) {
-            fitsSystemWindows = true
+        setContentView(screen {
             addView(topBar())
             views = app.panes.map { PaneView(context, it, actions) }
-            panesBox = LinearLayout(context)
-            addView(panesBox, box(height = 0, weight = 1f))
-            addView(workBar())
-            tabs = row(context) {
-                setBackgroundColor(context.color(R.color.canvas))
-                setPadding(context.dp(6), 0, context.dp(6), context.dp(4))
+            panes = Panes(context, views[0], views[1])
+            addView(panes, box(height = 0, weight = 1f).apply { setMargins(dp(6), dp(4), dp(6), dp(6)) })
+            addView(workBar(), box().apply { setMargins(dp(6), 0, dp(6), dp(6)) })
+            tabs = Tabs(context) { index ->
+                app.active = index
+                arrange()
             }
-            addView(tabs)
-        }
-        setContentView(root)
-        arrange()
+            addView(tabs, box().apply { setMargins(dp(6), 0, dp(6), dp(6)) })
+        })
+        arrange(move = false)
         hadAccess = app.places.allowed
         if (savedInstanceState == null) take(intent)
     }
@@ -75,11 +155,16 @@ class MainActivity : Activity() {
     }
 
     private fun topBar() = row(this) {
-        setPadding(context.dp(14), context.dp(2), context.dp(6), context.dp(2))
-        addView(label(context, getString(R.string.app_name), 18f, bold = true).apply {
-            setCompoundDrawables(context.icon(R.drawable.ic_panes, size = 22), null, null, null)
+        setPadding(context.dp(14), context.dp(4), context.dp(6), context.dp(4))
+        clipToPadding = false
+        addView(label(context, getString(R.string.app_name), 20f, bold = true).apply {
+            setCompoundDrawables(context.icon(R.drawable.ic_panes, color = R.color.words, size = 22), null, null, null)
             compoundDrawablePadding = context.dp(10)
         }, box(0, weight = 1f))
+        addView(GlassBar(context, corner = 22).apply { buttons() }, box(LinearLayout.LayoutParams.WRAP_CONTENT, context.dp(44)))
+    }
+
+    private fun LinearLayout.buttons() {
         addView(iconButton(context, R.drawable.ic_link, "Connections") { actions.connections.show(app.panes[app.active]) })
         layoutButton = iconButton(context, R.drawable.ic_tabs, "Tabs") {
             app.settings.tabs = !app.settings.tabs
@@ -90,39 +175,21 @@ class MainActivity : Activity() {
     }
 
     /** The panes lie under each other on an upright phone and side by side on a turned one. */
-    private fun arrange() {
+    private fun arrange(move: Boolean = true) {
         val one = app.settings.tabs
-        val wide = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
-        panesBox.removeAllViews()
-        panesBox.orientation = if (wide) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
-        val space = dp(6)
-        views.forEachIndexed { index, view ->
-            if (one && index != app.active) return@forEachIndexed
-            val size = if (wide) box(0, FrameLayout.LayoutParams.MATCH_PARENT, 1f) else box(height = 0, weight = 1f)
-            panesBox.addView(view, size.apply { setMargins(space, space / 2, space, space / 2) })
+        panes.beside = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+        panes.show(!one, app.active, move)
+        val says = if (one) "Show two panes" else "Show tabs"
+        if (layoutButton.contentDescription != says) {
+            layoutButton.setImageDrawable(icon(if (one) R.drawable.ic_panes else R.drawable.ic_tabs))
+            layoutButton.contentDescription = says
         }
-        layoutButton.setImageDrawable(icon(if (one) R.drawable.ic_panes else R.drawable.ic_tabs))
-        layoutButton.contentDescription = if (one) "Show two panes" else "Show tabs"
-        tabs()
+        tabs(move)
     }
 
-    private fun tabs() {
-        tabs.visibility = if (app.settings.tabs) View.VISIBLE else View.GONE
-        if (!app.settings.tabs) return
-        tabs.removeAllViews()
-        app.panes.forEachIndexed { index, pane ->
-            val open = index == app.active
-            tabs.addView(label(this, "${pane.label}  ${pane.location.title()}", 14f, if (open) R.color.accent else R.color.quiet, open).oneLine().apply {
-                gravity = Gravity.CENTER
-                minHeight = dp(44)
-                background = touchable(if (open) R.color.panel else 0)
-                contentDescription = "Tab ${pane.label}, ${pane.location.title()}" + if (open) ", open" else ""
-                setOnClickListener {
-                    app.active = index
-                    arrange()
-                }
-            }, box(0, weight = 1f).apply { setMargins(dp(3), 0, dp(3), 0) })
-        }
+    private fun tabs(move: Boolean = true) {
+        if (move) Motion.reveal(tabs, app.settings.tabs) else tabs.visibility = if (app.settings.tabs) View.VISIBLE else View.GONE
+        if (app.settings.tabs) tabs.show(app.panes.map { it.label to it.location.title() }, app.active, move)
     }
 
     fun activate(pane: Pane) {
@@ -131,11 +198,10 @@ class MainActivity : Activity() {
         if (app.settings.tabs) main { tabs() }
     }
 
-    private fun workBar() = row(this) {
+    private fun workBar() = GlassBar(this).apply {
         workBar = this
         visibility = View.GONE
-        setBackgroundColor(context.color(R.color.bar))
-        setPadding(context.dp(14), context.dp(6), context.dp(6), context.dp(6))
+        setPadding(context.dp(16), context.dp(8), context.dp(6), context.dp(8))
         addView(column(context) {
             workTitle = label(context, "", 14f, bold = true).apply { maxLines = 3 }
             workProgress = ProgressBar(context, null, android.R.attr.progressBarStyleHorizontal).apply { max = 1000 }
@@ -159,7 +225,8 @@ class MainActivity : Activity() {
     private fun showWork() {
         val running = app.work.running
         val message = app.work.message
-        workBar.visibility = if (running == null && message == null) View.GONE else View.VISIBLE
+        val shown = running != null || message != null
+        if (!shown) return Motion.reveal(workBar, false)
         val busy = if (running == null) View.GONE else View.VISIBLE
         workProgress.visibility = busy
         workLine.visibility = busy
@@ -167,7 +234,7 @@ class MainActivity : Activity() {
         workStop.contentDescription = if (running == null) "Close" else "Cancel"
         if (running == null) {
             workTitle.text = message
-            return
+            return Motion.reveal(workBar, true)
         }
         workTitle.text = running.title
         workLine.text = listOf(running.line(), running.detail).filter { it.isNotEmpty() }.joinToString(" · ")
@@ -175,6 +242,7 @@ class MainActivity : Activity() {
         running.fraction?.let { workProgress.progress = (it * 1000).toInt() }
         workPause.setImageDrawable(icon(if (running.meter.isPaused) R.drawable.ic_play else R.drawable.ic_pause))
         workPause.contentDescription = if (running.meter.isPaused) "Resume" else "Pause"
+        Motion.reveal(workBar, true)
         if (!ticking) {
             ticking = true
             tick()
@@ -193,6 +261,16 @@ class MainActivity : Activity() {
         question?.dismiss()
         asked = next
         question = next?.let { actions.ask(it) }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        pace.start()
+    }
+
+    override fun onStop() {
+        pace.stop()
+        super.onStop()
     }
 
     override fun onResume() {
@@ -221,13 +299,14 @@ class MainActivity : Activity() {
 
     override fun onDestroy() {
         question?.dismiss()
+        views.forEach { it.keep() }
         if (isFinishing) app.panes.forEach { it.view = null }
         super.onDestroy()
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
-        arrange()
+        arrange(move = false)
     }
 
     override fun onRequestPermissionsResult(code: Int, permissions: Array<out String>, results: IntArray) {

@@ -60,10 +60,9 @@
             android:name=".ViewerActivity"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden"
             android:exported="false"
-            android:theme="@style/AppTheme.Viewer"
             android:windowSoftInputMode="adjustResize"/>
 
-        <activity android:name=".ScanActivity" android:exported="false" android:theme="@style/AppTheme.Viewer"/>
+        <activity android:name=".ScanActivity" android:exported="false"/>
 
         <service android:name=".WorkService" android:exported="false" android:foregroundServiceType="dataSync"/>
 

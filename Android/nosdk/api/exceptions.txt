@@ -6,6 +6,10 @@
 29	android/app/Service\.startForeground\(ILandroid/app/Notification;I\)V	WorkService asks for the version first.
 31	android/app/UiModeManager\.setApplicationNightMode\(I\)V	Settings asks for the version first.
 28	android/graphics/(ImageDecoder|drawable/AnimatedImageDrawable).*	ViewerActivity asks for the version first.
+28	android/view/View\.setOutline(Spot|Ambient)ShadowColor\(I\)V	Glass.shadow asks for the version first.
+29	android/graphics/(RenderNode|RecordingCanvas).*|android/graphics/Canvas\.drawRenderNode.*	Only Record and Lens in Glass.kt use them, and Stage and GlassBar make those from Android 12 on.
+31	android/graphics/(RenderEffect.*|RenderNode\.setRenderEffect.*)	Only Lens uses them, which GlassBar makes from Android 12 on.
+33	android/graphics/(RuntimeShader.*|RenderEffect\.createRuntimeShaderEffect.*)	Only Bend uses them, and Lens asks for the version first.
 30	android/os/(Environment\.isExternalStorageManager|storage/StorageVolume\.getDirectory).*	Places asks for the version first.
 29	android/net/ssl/SSLSockets.*	OkHttp asks for the version first.
 29	javax/net/ssl/(SSLParameters\.setApplicationProtocols|SSLSocket\.getApplicationProtocol).*	OkHttp uses them only from Android 10 on.

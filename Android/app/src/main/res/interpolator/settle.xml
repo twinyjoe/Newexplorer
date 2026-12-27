@@ -1,0 +1,2 @@
+<!-- Quick to start and slow to come to rest, close to the springs in Motion.kt. -->
+<pathInterpolator xmlns:android="http://schemas.android.com/apk/res/android" android:controlX1="0.16" android:controlY1="0.9" android:controlX2="0.2" android:controlY2="1"/>

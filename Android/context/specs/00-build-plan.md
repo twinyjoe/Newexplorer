@@ -22,3 +22,4 @@ Each unit gives one visible result and needs only the units above it.
 | 16 | Reports | One report of both apps for finding faults | |
 | 17 | Text in pictures | Search the words in photos | |
 | 18 | RAR 5 | Archives made by current WinRAR | |
+| 19 | [Glass and motion](19-glass-and-motion.md) | A liquid glass look, and smooth folders, lists and pictures | Done, tested on Android 13 in a virtual computer. **Next:** try it on a phone |

@@ -137,6 +137,7 @@ class Actions(private val screen: MainActivity) {
         val files = pane.rows.filter { !it.isFolder && Kind.of(it.name) != Kind.ARCHIVE }
         app.viewing = Viewing(files.map { Source(backend, it) }, files.indexOf(entry).coerceAtLeast(0))
         screen.startActivity(Intent(screen, ViewerActivity::class.java))
+        screen.glide(R.anim.file_in, R.anim.list_out)
     }
 
     private fun openArchive(pane: Pane, item: Source, password: String?, ready: File? = null) {
@@ -209,7 +210,7 @@ class Actions(private val screen: MainActivity) {
         refreshBars()
     }
 
-    private fun refreshBars() = app.panes.forEach { it.view?.invoke(false) }
+    private fun refreshBars() = app.panes.forEach { it.view?.invoke(null) }
 
     fun paste(pane: Pane) {
         val shelf = app.shelf ?: return
@@ -542,6 +543,11 @@ class Actions(private val screen: MainActivity) {
                 }
             }, box(ViewGroup.LayoutParams.MATCH_PARENT))
             addView(line(context))
+            addView(check(context, "Plain look without glass", settings.solid) { on ->
+                shown.dismiss()
+                settings.solid = on
+                screen.recreate()
+            })
             addView(check(context, "Show hidden files", settings.hidden) { on ->
                 settings.hidden = on
                 app.panes.forEach { it.hidden(on) }

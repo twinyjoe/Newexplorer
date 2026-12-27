@@ -4,12 +4,17 @@ import android.app.Activity
 import android.app.AlertDialog
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.os.Handler
 import android.os.Looper
+import android.view.Gravity
+import android.view.PixelCopy
 import android.view.View
 import android.view.ViewGroup
+import android.view.Window
 import android.widget.CompoundButton
 import android.widget.ListView
 import android.widget.TextView
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.robolectric.Robolectric
 import org.robolectric.RuntimeEnvironment
@@ -56,12 +61,13 @@ class Screen<A : Activity>(type: Class<A>) {
     private fun front(): View = dialog?.window?.decorView ?: activity.window.decorView
 
     private fun all(view: View = front()): Sequence<View> = sequence {
-        if (view.visibility != View.VISIBLE) return@sequence
+        // A list that is on its way out still shows for a moment, but nobody can use it.
+        if (view.visibility != View.VISIBLE || view.importantForAccessibility == View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS) return@sequence
         yield(view)
         if (view is ViewGroup) for (i in 0 until view.childCount) yieldAll(all(view.getChildAt(i)))
     }
 
-    fun texts(): List<String> = all().filterIsInstance<TextView>().map { it.text.toString() }.filter { it.isNotBlank() }.toList()
+    fun texts(): List<String> = all().mapNotNull { if (it is RowView) it.contentDescription.toString() else (it as? TextView)?.text?.toString() }.filter { it.isNotBlank() }.toList()
     fun shows(words: String) = all().any { (it as? TextView)?.text?.contains(words) == true || it.contentDescription?.contains(words) == true }
     fun waitFor(words: String) = until("“$words”") { shows(words) }
 
@@ -106,6 +112,7 @@ class Screen<A : Activity>(type: Class<A>) {
         settle()
     }
 
+    fun <V : View> find(type: Class<V>): View = all().first(type::isInstance)
     fun has(type: Class<out View>) = all().any(type::isInstance)
 
     fun typeInto(type: Class<out TextView>, text: String) {
@@ -115,22 +122,32 @@ class Screen<A : Activity>(type: Class<A>) {
 
     private fun settle() = shadowOf(Looper.getMainLooper()).idleFor(60, TimeUnit.MILLISECONDS)
 
+    /** What Android's own drawing makes of a window, with blur and bent light, as on a phone. */
+    private fun copy(window: Window): Bitmap {
+        val view = window.decorView
+        val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+        var result = -1
+        PixelCopy.request(window, bitmap, { result = it }, Handler(Looper.getMainLooper()))
+        settle()
+        assertEquals(PixelCopy.SUCCESS, result)
+        return bitmap
+    }
+
     /** Draws the screen, with a dialog in front of it, for a person to look at: nosdk/build/apk/screens. */
     fun picture(name: String) {
+        val folder = File(System.getProperty("nx.screens") ?: return).apply { mkdirs() }
         repeat(3) {
             settle()
             Thread.sleep(40)
         }
-        val under = activity.window.decorView
-        val bitmap = Bitmap.createBitmap(under.width, under.height, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(bitmap)
-        under.draw(canvas)
-        dialog?.window?.decorView?.let { view ->
-            canvas.drawColor(0x66000000)
-            canvas.translate((under.width - view.width) / 2f, (under.height - view.height) / 2f)
-            view.draw(canvas)
+        val bitmap = copy(activity.window)
+        dialog?.window?.let { front ->
+            val sheet = copy(front)
+            val canvas = Canvas(bitmap)
+            canvas.drawColor((front.attributes.dimAmount * 255).toInt() shl 24)
+            val foot = front.attributes.gravity and Gravity.VERTICAL_GRAVITY_MASK == Gravity.BOTTOM
+            canvas.drawBitmap(sheet, (bitmap.width - sheet.width) / 2f, (bitmap.height - sheet.height) / if (foot) 1f else 2f, null)
         }
-        val folder = File(System.getProperty("nx.screens") ?: return).apply { mkdirs() }
         File(folder, "$name.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 }

@@ -1,0 +1,3 @@
+<set xmlns:android="http://schemas.android.com/apk/res/android" android:interpolator="@interpolator/settle" android:duration="420">
+    <translate android:fromXDelta="0" android:toXDelta="-8%"/>
+</set>

@@ -1,14 +1,14 @@
 # Progress tracker
 
-Last change: 26 December 2026.
+Last change: 27 December 2026.
 
 ## Current phase
 
-Version 0.1.83 works on the maintainer's phone with Companion on Linux Lite: the PC shows the phone's files over Wi-Fi. The USB cable works too, tried with 0.1.84 on 26 December 2026. Version 0.1.85 says what is missing when the cable works and the PC shows no files, and Companion says "phone" for every phone. It hasn't run on a phone yet.
+Version 0.1.86 has the glass look and the new motion of [unit 19](specs/19-glass-and-motion.md). It ran on Android 13 in a virtual computer, but not on a phone yet. Version 0.1.84 works on the maintainer's phone, which has Android 13, over Wi-Fi and the USB cable.
 
 ## Current goal
 
-0.1.85 and package `2.0.80+linux3` on the real devices. Then resuming copies that were cut off.
+0.1.86 on the real phone: is it smooth, and does the live glass stay on? Then resuming copies that were cut off.
 
 ## Completed
 
@@ -18,8 +18,18 @@ Version 0.1.83 works on the maintainer's phone with Companion on Linux Lite: the
 - Unit 08, [the PC opens the phone](specs/08-pc-opens-the-phone.md). On 26 December 2026 the maintainer saw the phone's files on the PC. Not tried on Windows.
 - Unit 09, [Companion on Linux](specs/09-companion-on-linux.md). It was installed on Linux Lite 7, which is based on Ubuntu 24.04.
 - Unit 10, [the USB cable](specs/10-usb-cable.md). The maintainer used it on 26 December 2026. Its speed and a cable pulled out during a copy weren't tried there.
+- Unit 19, [glass and motion](specs/19-glass-and-motion.md), version 0.1.86.
 
 ### What was run
+
+| Version 0.1.86 | Result |
+| --- | --- |
+| The finished APK on Android 13 (`nosdk/phone`), 720 × 1650 at 320 dpi | Installed over 0.1.85 with its files and settings. Lists, folders, ticking, menus, settings, tabs, search with the keyboard, turned, light, dark, plain and milky look, photos with a finger, Markdown, copying a folder. No crash. |
+| Work of the app for each frame while scrolling there, against 0.1.85, two runs each | Slowest frame 20 and 46 ms, before 100 and 105. On average 6 and 7 ms, before 9. The middle frame 4 and 5 ms, before 2 and 3: that is the glass. Only the ratio means something, a phone is much faster. |
+| `:core:test`, `:apk:engineTest`, `:desugar:test` | Passed |
+| `:apk:test`, 48 tests | Passed, without real drawing. See below. |
+
+### What was run before
 
 | Check | Result |
 | --- | --- |
@@ -39,7 +49,12 @@ Version 0.1.83 works on the maintainer's phone with Companion on Linux Lite: the
 
 ### What was not run
 
-- Version 0.1.85 on a phone or an emulator. Also not: how long Android lets the PC reach a phone whose screen is off, and what the open connections cost in battery. Android's runtime can't be had here: Ubuntu has its library but not its Java classes.
+- Version 0.1.86 on a phone: how smooth it is there, what the glass costs the graphics chip, and whether `Pace` judges it right.
+- `:apk:test` with real drawing, and so its pictures. It needs `nativeruntime-dist-compat`, and Maven Central sent no more of that file to this computer that day. The tests ran in Robolectric's older mode. The pictures came from Android 13 itself.
+- How a file opens and closes over the list. In the virtual computer the first picture of the viewer takes longer than Android waits, so the screen is black in between. A phone has to show whether it is smooth there.
+- Zooming a picture with two taps or two fingers, and video, sound, PDF and 3D in the new viewer.
+- The live glass on Android 12, and the milky one on a real Android 8 to 11. The milky one was seen on 13.
+- How long Android lets the PC reach a phone whose screen is off, and what the open connections cost in battery.
 - The Android Studio build in `app/build.gradle.kts`. Google's downloads can't be reached from the computer that wrote this.
 - The camera, 3D drawing, video, sound, PDF, thumbnails of videos, the notification, and Android's page for file access.
 - RAR with a real archive. Only a damaged one was tried.
@@ -82,6 +97,7 @@ Then unit 07. To check by hand, best on Android 8 and on 14 or later:
 
 - **The PC gets a phone only when it is turned on for that PC.** The iPhone app starts the link to a trusted PC by itself. Phones that were paired with 0.1.82 agreed only to the other direction, so here someone has to say yes.
 - **Accessory mode for the cable.** Unit 10 compares it with USB tethering and adb.
+- **Glass without a library.** Blur and shaders are Android's own from 12 and 13 on. What moves is drawn by `ListView` and one view for each row, because that needs no layout while scrolling.
 - **No PIN.** The iPhone app has one for PCs that aren't paired. Here only a paired PC gets in, with the key of its pairing.
 
 ## Session notes

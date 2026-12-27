@@ -3,14 +3,14 @@ package com.newexplorer.android
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.BitmapShader
+import android.graphics.Canvas
 import android.graphics.Matrix
-import android.graphics.Outline
+import android.graphics.Paint
+import android.graphics.Shader
 import android.media.ExifInterface
 import android.media.MediaMetadataRetriever
 import android.util.LruCache
-import android.view.View
-import android.view.ViewOutlineProvider
-import android.widget.ImageView
 import com.newexplorer.core.Backend
 import com.newexplorer.core.CompanionBackend
 import com.newexplorer.core.LocalBackend
@@ -32,18 +32,9 @@ class Thumbnails(private val context: Context) {
     }
     private val workers = ThreadPoolExecutor(2, 2, 10, TimeUnit.SECONDS, waiting).apply { allowCoreThreadTimeOut(true) }
 
-    fun none(view: ImageView, icon: Int, color: Int) {
-        view.tag = null
-        view.clipToOutline = false
-        val space = view.context.dp(7)
-        view.setPadding(space, space, space, space)
-        view.scaleType = ImageView.ScaleType.FIT_CENTER
-        view.setImageDrawable(view.context.icon(icon, color))
-    }
-
-    fun show(view: ImageView, item: Source) {
+    /** Puts the picture of [item] on [row], now or once it is made. */
+    fun show(row: RowView, item: Source) {
         val entry = item.entry
-        none(view, kindIcon(entry), if (entry.isFolder) R.color.folder else R.color.quiet)
         val kind = if (entry.isFolder) null else Kind.of(entry.name)
         val possible = when (item.backend) {
             is LocalBackend, is PhotosBackend -> kind == Kind.IMAGE || kind == Kind.VIDEO
@@ -52,30 +43,38 @@ class Thumbnails(private val context: Context) {
         }
         if (!possible) return
         val key = "${item.backend.identity}|${item.backend.absolute(entry.path)}|${entry.size}|${entry.modified}"
-        kept.get(key)?.let { return picture(view, it) }
+        kept.get(key)?.let { return row.show(it, fade = false) }
         synchronized(none) { if (key in none) return }
-        view.tag = key
+        row.wanted = key
         workers.execute {
             // By now the row may show something else.
-            if (view.tag != key) return@execute
-            val made = runCatching { make(item, kind!!) }.getOrNull()
+            if (row.wanted != key) return@execute
+            val made = runCatching { make(item, kind!!)?.let(::tile) }.getOrNull()
             if (made == null) synchronized(none) { none += key } else kept.put(key, made)
-            main { if (made != null && view.tag == key) picture(view, made) }
+            main { if (made != null && row.wanted == key) row.show(made, fade = true) }
         }
     }
 
-    private fun picture(view: ImageView, bitmap: Bitmap) {
-        view.setPadding(0, 0, 0, 0)
-        view.scaleType = ImageView.ScaleType.CENTER_CROP
-        view.outlineProvider = object : ViewOutlineProvider() {
-            override fun getOutline(view: View, outline: Outline) = outline.setRoundRect(0, 0, view.width, view.height, view.context.dp(6).toFloat())
+    /** Cut to the square of a row with its corners off, at the size it is drawn, so the list has nothing left to work out. */
+    private fun tile(full: Bitmap): Bitmap {
+        val side = context.dp(40)
+        val out = Bitmap.createBitmap(side, side, Bitmap.Config.ARGB_8888)
+        val part = side.toFloat() / minOf(full.width, full.height)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+        paint.shader = BitmapShader(full, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).apply {
+            setLocalMatrix(Matrix().apply {
+                setScale(part, part)
+                postTranslate((side - full.width * part) / 2, (side - full.height * part) / 2)
+            })
         }
-        view.clipToOutline = true
-        view.setImageBitmap(bitmap)
+        val corner = context.dp(10).toFloat()
+        Canvas(out).drawRoundRect(0f, 0f, side.toFloat(), side.toFloat(), corner, corner, paint)
+        out.prepareToDraw()
+        return out
     }
 
     private fun make(item: Source, kind: Kind): Bitmap? {
-        val size = context.dp(48)
+        val size = context.dp(40)
         val backend: Backend = item.backend
         if (backend is CompanionBackend) return backend.thumbnail(item.entry.path, 128)?.let { BitmapFactory.decodeByteArray(it, 0, it.size) }
         val file = (backend as? LocalBackend)?.file(item.entry.path) ?: (backend as? PhotosBackend)?.file(item.entry.path) ?: return null
@@ -105,7 +104,9 @@ object Pictures {
         java.io.ByteArrayOutputStream().also { bitmap.compress(Bitmap.CompressFormat.JPEG, quality, it) }.toByteArray()
 
     /** A picture whose shorter side is at least [side], turned the way the camera was held. Null when it can't be read. */
-    fun read(file: File, side: Int, most: Int = 4096): Bitmap? {
+    fun read(file: File, side: Int, most: Int = 4096): Bitmap? = photo(file, side, most)?.bitmap
+
+    fun photo(file: File, side: Int, most: Int = 4096): Photo? {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeFile(file.path, bounds)
         if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
@@ -121,8 +122,10 @@ object Pictures {
             6 -> turn.setRotate(90f)
             7 -> turn.apply { setRotate(-90f) }.postScale(-1f, 1f)
             8 -> turn.setRotate(-90f)
-            else -> return bitmap
+            else -> return photo(bitmap, part)
         }
-        return Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, turn, true)
+        return photo(Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, turn, true), part)
     }
+
+    private fun photo(bitmap: Bitmap, part: Int) = Photo(bitmap, bitmap.width.toFloat() * part, bitmap.height.toFloat() * part)
 }

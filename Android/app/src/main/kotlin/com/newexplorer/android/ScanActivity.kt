@@ -63,11 +63,9 @@ class ScanActivity : Activity() {
         preview = TextureView(this)
         words = label(this, "Point the camera at the QR code in NewExplorer Companion, in Settings under Connections.", 16f, R.color.words).apply {
             gravity = Gravity.CENTER
-            setBackgroundColor(color(R.color.bar))
             setPadding(dp(20), dp(16), dp(20), dp(16))
         }
-        setContentView(column(this) {
-            fitsSystemWindows = true
+        setContentView(screen {
             addView(row(context) {
                 addView(iconButton(context, R.drawable.ic_close, "Close") { finish() })
                 addView(label(context, "Scan the code of your PC", 18f, bold = true))

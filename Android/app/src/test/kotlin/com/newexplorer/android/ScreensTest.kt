@@ -108,6 +108,124 @@ class ScreensTest {
         screen.picture("04-sent")
     }
 
+    @Test fun goesBackToTheSameRow() {
+        repeat(60) { File(folder, "Backup/part %02d".format(it)).mkdirs() }
+        File(folder, "Backup/part 40/inside.txt").writeText("x")
+        val screen = main()
+        screen.openFiles()
+        screen.tap("Backup")
+        screen.waitFor("part 00")
+        screen.tap("part 40")
+        screen.waitFor("inside.txt")
+        assertFalse(screen.shows("part 40, folder"))
+        screen.tap("Back")
+        screen.waitFor("part 40, folder")
+        // And into a folder it starts at the top again.
+        screen.tap("Back")
+        screen.tap("Backup")
+        screen.waitFor("part 00")
+    }
+
+    /** Every picture of a move, as a phone would draw them: what [value] is at each one. */
+    private fun pictures(screen: Screen<*>, millis: Int, value: () -> Float): List<Float> = (0..millis / 16).map {
+        shadowOf(android.os.Looper.getMainLooper()).idleFor(16, java.util.concurrent.TimeUnit.MILLISECONDS)
+        value()
+    }
+
+    private fun lists(view: android.view.View): List<PaneList> = when (view) {
+        is PaneList -> listOf(view)
+        is android.view.ViewGroup -> (0 until view.childCount).flatMap { lists(view.getChildAt(it)) }
+        else -> emptyList()
+    }
+
+    @Test fun aFolderSlidesInOverTheOldOne() {
+        val screen = main()
+        screen.openFiles()
+        screen.waitFor("Project")
+        // From here on time passes only when the test says so, 16 ms at a time.
+        org.robolectric.shadows.ShadowChoreographer.setFrameDelay(java.time.Duration.ofMillis(16))
+        org.robolectric.shadows.ShadowChoreographer.setPaused(true)
+        pictures(screen, 1000) { 0f }
+        val (one, two) = lists(screen.activity.window.decorView).take(2)
+        val (old, new) = if (one.visibility == android.view.View.VISIBLE) one to two else two to one
+        val pane = app.panes[0]
+        pane.open(Location(app.places.appFiles, "/Project"))
+        // Until the files are read, the old list stays as it is, with no empty moment in between.
+        while (!pane.arrived) {
+            assertEquals(1f, old.alpha, 0f)
+            assertTrue(old.childCount > 0)
+            Thread.sleep(2)
+            shadowOf(android.os.Looper.getMainLooper()).idle()
+        }
+        assertEquals(android.view.View.VISIBLE, new.visibility)
+        val way = pictures(screen, 900) { new.translationX }
+        assertTrue("$way", way.first() > 20f && way.last() == 0f)
+        assertTrue("$way", way.zipWithNext().all { (a, b) -> b <= a + 0.5f })
+        assertTrue("$way", way.count { it > 1f } > 8)
+        assertEquals(1f, new.alpha, 0f)
+        assertEquals(android.view.View.INVISIBLE, old.visibility)
+        // The way back comes from the other side.
+        pane.goBack()
+        while (!pane.arrived) {
+            Thread.sleep(2)
+            shadowOf(android.os.Looper.getMainLooper()).idle()
+        }
+        val back = pictures(screen, 900) { old.translationX }
+        assertTrue("$back", back.first() < -20f && back.last() == 0f)
+    }
+
+    @Test fun nothingMovesWhenAnimationsAreOff() {
+        val scale = android.animation.ValueAnimator::class.java.getMethod("setDurationScale", Float::class.javaPrimitiveType)
+        scale.invoke(null, 0f)
+        try {
+            val screen = main()
+            screen.openFiles()
+            screen.tap("Project")
+            screen.waitFor("plan.txt")
+            assertTrue(lists(screen.activity.window.decorView).all { it.translationX == 0f && it.alpha == 1f })
+            screen.tap("Show tabs")
+            screen.tap("Select")
+            screen.tap("plan.txt")
+            screen.tap("Delete")
+            screen.tap("Cancel")
+        } finally {
+            scale.invoke(null, 1f)
+        }
+    }
+
+    @Test fun aTapOnAFolderThatIsLeavingDoesNothing() {
+        val screen = main()
+        screen.openFiles()
+        val pane = app.panes[0]
+        pane.open(Location(app.places.appFiles, "/Project"))
+        // The old rows are still on the screen, but they don't stand for this folder.
+        assertFalse(pane.arrived)
+        assertTrue(pane.rows.isEmpty())
+        screen.waitFor("plan.txt")
+        assertFalse(screen.shows("Notes.md"))
+    }
+
+    @Test fun sortsAndSearchesThousandsOfFiles() {
+        repeat(3000) { File(folder, "Backup/file %04d.txt".format(it)).createNewFile() }
+        val screen = main()
+        screen.openFiles()
+        screen.tap("Backup")
+        screen.waitFor("file 0000.txt")
+        screen.type("Search this location", "2999")
+        screen.waitFor("file 2999.txt")
+        assertEquals(1, app.panes[0].rows.size)
+        screen.type("Search this location", "")
+        screen.until("all of them") { app.panes[0].rows.size == 3000 }
+    }
+
+    @Test fun hasAPlainLook() {
+        app.settings.solid = true
+        val screen = main()
+        screen.openFiles(both = true)
+        screen.picture("30-plain")
+        assertEquals(Glass.Level.SOLID, Glass.level(app))
+    }
+
     @Test fun movesWithCutAndPaste() {
         val screen = main()
         screen.openFiles()
@@ -270,6 +388,33 @@ class ScreensTest {
         screen.tap("Next file")
         screen.waitFor("settings.json")
         screen.waitFor("width")
+    }
+
+    @Test fun aFingerTurnsToTheNextPicture() {
+        photo("Sunset 2.jpg")
+        photo("Sunset 3.jpg")
+        val screen = view("Sunset 2.jpg")
+        screen.until("the picture") { screen.has(PictureView::class.java) }
+        val leaf = generateSequence(screen.find(PictureView::class.java)) { it.parent as? android.view.View }.first { it is Leaf } as Leaf
+        val first = leaf.page
+        // Not far enough: it comes back.
+        leaf.drag(-60f)
+        assertEquals(-60f, first.translationX, 0f)
+        leaf.release(0f)
+        pictures(screen, 900) { 0f }
+        assertTrue(leaf.page === first && first.translationX == 0f && leaf.childCount == 1)
+        // Far enough: the next one comes in, and the first one goes.
+        leaf.drag(-leaf.width * 0.6f)
+        assertEquals(2, leaf.childCount)
+        leaf.release(0f)
+        screen.waitFor("Sunset 3.jpg")
+        pictures(screen, 900) { 0f }
+        assertTrue(leaf.page !== first && leaf.page.translationX == 0f && leaf.childCount == 1)
+        screen.until("the picture") { screen.has(PictureView::class.java) }
+        // A quick push is enough too, against the way it gives way only a little at the end.
+        leaf.drag(40f)
+        leaf.release(3000f)
+        screen.waitFor("Sunset 2.jpg")
     }
 
     @Test fun showsADrawing() {

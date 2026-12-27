@@ -135,6 +135,16 @@ class Settings(context: Context) {
         get() = store.getBoolean("tabs", false)
         set(value) = store.edit().putBoolean("tabs", value).apply()
 
+    /** No glass, for people who read better on a plain ground. The iPhone app has the setting of the whole phone for it. */
+    var solid: Boolean
+        get() = store.getBoolean("solid", false)
+        set(value) = store.edit().putBoolean("solid", value).remove("slowGlass").apply()
+
+    /** The app found out that this phone is too slow for live glass. See [Pace]. */
+    var slowGlass: Boolean
+        get() = store.getBoolean("slowGlass", false)
+        set(value) = store.edit().putBoolean("slowGlass", value).apply()
+
     /** What a PC gets that may open this phone. */
     var sharesPhotos: Boolean
         get() = store.getBoolean("sharesPhotos", true)

@@ -1,5 +1,6 @@
 package com.newexplorer.android
 
+import android.app.Activity
 import android.app.AlertDialog
 import android.content.Context
 import android.content.res.ColorStateList
@@ -71,7 +72,8 @@ fun TextView.oneLine(where: TextUtils.TruncateAt = TextUtils.TruncateAt.MIDDLE) 
 /** A picture that is a button. [says] is what a screen reader reads out, so it always has words. */
 fun iconButton(context: Context, icon: Int, says: String, color: Int = R.color.accent, tap: (View) -> Unit) = ImageButton(context).apply {
     setImageDrawable(context.icon(icon, color))
-    background = context.touchable()
+    background = context.touchable(corner = 22)
+    Motion.press(this, 0.86f)
     contentDescription = says
     tooltipText = says
     val space = context.dp(10)
@@ -89,7 +91,8 @@ fun wordButton(context: Context, icon: Int, word: String, color: Int = R.color.a
     setCompoundDrawables(context.icon(icon, color, 20), null, null, null)
     compoundDrawablePadding = context.dp(6)
     gravity = Gravity.CENTER_VERTICAL
-    background = context.touchable()
+    background = context.touchable(corner = 22)
+    Motion.press(this)
     setPadding(context.dp(10), 0, context.dp(10), 0)
     minHeight = context.dp(44)
     isSingleLine = true
@@ -97,8 +100,11 @@ fun wordButton(context: Context, icon: Int, word: String, color: Int = R.color.a
 }
 
 fun View.on(enabled: Boolean) {
+    val goal = if (enabled) 1f else 0.35f
+    if (isEnabled == enabled && alpha == goal) return
+    val seen = isEnabled != enabled && isLaidOut && Motion.on
     isEnabled = enabled
-    alpha = if (enabled) 1f else 0.35f
+    if (seen) animate().alpha(goal).duration = 160 else alpha = goal
 }
 
 fun line(context: Context) = View(context).apply {
@@ -140,7 +146,23 @@ fun dialog(context: Context, title: String, message: CharSequence? = null, view:
         if (message != null) setMessage(message)
         if (view != null) setView(view)
         build()
-    }.show()
+    }.create().also { it.glass(menu = false) }
+
+/** Shows a dialog on a sheet of glass. A menu lies at the foot of the screen, where a thumb reaches it. */
+fun AlertDialog.glass(menu: Boolean) {
+    val window = window!!
+    val screen = generateSequence(context) { (it as? android.content.ContextWrapper)?.baseContext }.firstNotNullOfOrNull { it as? Activity }
+    val space = context.dp(if (menu) 8 else 20)
+    val sheet = Glass.Sheet(window.decorView, space, context.dp(if (menu) 30 else 26).toFloat())
+    window.setBackgroundDrawable(sheet)
+    window.setDimAmount(0.32f)
+    window.setWindowAnimations(if (menu) R.style.Motion_Menu else R.style.Motion_Question)
+    if (menu) window.setGravity(Gravity.BOTTOM)
+    if (screen != null) Glass.look(screen) { sheet.show(it) }
+    show()
+    for (which in listOf(AlertDialog.BUTTON_POSITIVE, AlertDialog.BUTTON_NEGATIVE, AlertDialog.BUTTON_NEUTRAL)) getButton(which)?.isAllCaps = false
+    if (menu) window.setLayout(MATCH_PARENT, WRAP_CONTENT)
+}
 
 fun tell(context: Context, title: String, message: CharSequence) {
     dialog(context, title, message) { setPositiveButton("OK", null) }
@@ -182,7 +204,7 @@ class Choice(val icon: Int, val title: String, val detail: String? = null, val d
 fun choices(context: Context, title: String?, items: List<Choice?>) {
     lateinit var shown: AlertDialog
     val list = column(context) {
-        setPadding(0, context.dp(8), 0, context.dp(8))
+        setPadding(context.dp(8), context.dp(8), context.dp(8), context.dp(8))
         for (item in items) {
             if (item == null) {
                 addView(line(context).apply { (layoutParams as ViewGroup.MarginLayoutParams).setMargins(0, context.dp(4), 0, context.dp(4)) })
@@ -190,9 +212,9 @@ fun choices(context: Context, title: String?, items: List<Choice?>) {
             }
             val tint = if (item.danger) R.color.danger else R.color.accent
             addView(row(context) {
-                background = context.touchable(corner = 0)
-                minimumHeight = context.dp(48)
-                setPadding(context.dp(20), context.dp(4), context.dp(20), context.dp(4))
+                background = context.touchable(corner = 16)
+                minimumHeight = context.dp(50)
+                setPadding(context.dp(14), context.dp(4), context.dp(14), context.dp(4))
                 addView(ImageView(context).apply { setImageDrawable(context.icon(item.icon, tint)) }, box(context.dp(24), context.dp(24)))
                 addView(column(context) {
                     setPadding(context.dp(16), 0, 0, 0)
@@ -215,7 +237,8 @@ fun choices(context: Context, title: String?, items: List<Choice?>) {
     }
     val builder = AlertDialog.Builder(context).setView(ScrollView(context).apply { addView(list) })
     if (title != null) builder.setTitle(title)
-    shown = builder.show()
+    shown = builder.create()
+    shown.glass(menu = true)
 }
 
 fun date(context: Context, time: Long?): String = if (time == null || time <= 0) "" else android.text.format.DateUtils.formatDateTime(

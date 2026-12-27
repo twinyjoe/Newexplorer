@@ -2,33 +2,44 @@ package com.newexplorer.android
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.graphics.drawable.InsetDrawable
 import android.text.Editable
 import android.text.InputType
-import android.text.TextUtils
 import android.text.TextWatcher
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
+import android.view.ViewTreeObserver
 import android.view.inputmethod.EditorInfo
+import android.widget.AbsListView
 import android.widget.BaseAdapter
 import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
-import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ListView
 import android.widget.ProgressBar
 import android.widget.TextView
-import com.newexplorer.core.Bytes
 import com.newexplorer.core.Entry
 import com.newexplorer.core.Paths
 import com.newexplorer.core.Source
 
-/** Draws one [Pane] and passes taps on. The order of its parts is the iPhone app's. */
+/**
+ * Draws one [Pane] and passes taps on. The order of its parts is the iPhone app's.
+ *
+ * The list fills the whole pane, and the bars float over it. There are two lists: the one in front, and one that waits for the next
+ * folder. Opening a folder fills the second and then moves both, so the old list stays until the new one is ready.
+ */
 @SuppressLint("ViewConstructor")
-class PaneView(context: Context, val pane: Pane, private val host: Actions) : LinearLayout(context) {
+class PaneView(context: Context, val pane: Pane, private val host: Actions) : Board(context) {
     private val app = context.app
+    private val stage = Stage(context)
+    private val head = GlassBar(context, stage)
+    private val searchBar = GlassBar(context, stage, 22)
+    private val foot = GlassBar(context, stage)
+
     private val place = TextView(context)
     private val crumbs = LinearLayout(context)
     private val crumbScroll = HorizontalScrollView(context)
@@ -36,10 +47,8 @@ class PaneView(context: Context, val pane: Pane, private val host: Actions) : Li
     private val back = iconButton(context, R.drawable.ic_back, "Back") { pane.goBack() }
     private val up = iconButton(context, R.drawable.ic_up, "Parent folder") { pane.goUp() }
     private val more = iconButton(context, R.drawable.ic_more, "More") { host.paneMenu(pane) }
-    private val searchRow = LinearLayout(context)
     private val search = EditText(context)
     private val subfolders = CheckBox(context)
-    private val list = ListView(context)
     private val note = LinearLayout(context)
     private val noteWords = label(context, "", 15f, R.color.quiet)
     private val busy = ProgressBar(context)
@@ -48,61 +57,71 @@ class PaneView(context: Context, val pane: Pane, private val host: Actions) : Li
     private val send = wordButton(context, R.drawable.ic_send, "Send") { host.send(pane) }
     private val delete = iconButton(context, R.drawable.ic_delete, "Delete", R.color.danger) { host.delete(pane) }
     private val paste = wordButton(context, R.drawable.ic_paste, "Paste here") { host.paste(pane) }
-    private val actions = LinearLayout(context)
-    private val rows = Rows()
     private var typing = false
 
+    private val pages = listOf(Page(), Page())
+    private var front = pages[0]
+    private var turning: Motion.Run? = null
+    private var picking: Motion.Run? = null
+    private var pick = 0f
+
+    /** Which way the pane went since the front list was filled. */
+    private var coming: Move? = null
+    private var waits = 0
+    private var headShown: Any? = null
+
     init {
-        orientation = VERTICAL
-        clipToOutline = true
-        background = android.graphics.drawable.GradientDrawable().apply {
-            setColor(context.color(R.color.panel))
-            cornerRadius = context.dp(14).toFloat()
-            setStroke(maxOf(1, context.dp(1) / 2), context.color(R.color.hairline))
-        }
-        addView(head())
-        addView(line(context))
-        addView(searchRow())
-        addView(FrameLayout(context).apply {
-            addView(list)
-            addView(note, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER))
-            addView(busy, FrameLayout.LayoutParams(context.dp(36), context.dp(36), Gravity.CENTER))
-        }, box(height = 0, weight = 1f))
-        addView(line(context))
-        addView(actions())
-        list.adapter = rows
-        list.divider = null
-        list.setOnItemClickListener { _, _, index, _ -> tapped(index) }
-        list.setOnItemLongClickListener { _, _, index, _ -> held(index) }
-        pane.view = { moved -> show(moved) }
-        show(false)
+        for (page in pages) stage.addView(page.list)
+        stage.addView(note, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT, Gravity.CENTER))
+        stage.addView(busy, LayoutParams(context.dp(36), context.dp(36), Gravity.CENTER))
+        note.orientation = LinearLayout.VERTICAL
+        note.gravity = Gravity.CENTER
+        note.setPadding(context.dp(28), context.dp(BAR + 2 * GAP), context.dp(28), context.dp(8))
+        busy.visibility = View.GONE
+        addView(stage)
+        searchBar()
+        head()
+        foot()
+        fun bar(bar: View, high: Int, top: Int, gravity: Int) = addView(bar, LayoutParams(LayoutParams.MATCH_PARENT, context.dp(high), gravity).apply {
+            setMargins(context.dp(GAP), context.dp(top), context.dp(GAP), if (gravity == Gravity.BOTTOM) context.dp(GAP) else 0)
+        })
+        bar(searchBar, SEARCH, BAR + 2 * GAP, Gravity.TOP)
+        bar(head, BAR, GAP, Gravity.TOP)
+        bar(foot, BAR, 0, Gravity.BOTTOM)
+        pane.view = { how -> show(how) }
+        show(null)
     }
 
-    private fun head() = row(context) {
-        setBackgroundColor(context.color(R.color.bar))
-        setPadding(context.dp(6), context.dp(4), context.dp(2), context.dp(4))
+    private fun head() = head.apply {
+        setPadding(context.dp(4), 0, context.dp(4), 0)
         place.apply {
             text = pane.label
             textSize = 13f
             setTextColor(context.color(R.color.accent))
             gravity = Gravity.CENTER_VERTICAL
             compoundDrawablePadding = context.dp(4)
-            background = context.touchable(R.color.pressed)
+            background = context.touchable(R.color.pressed, 20)
             setPadding(context.dp(10), 0, context.dp(8), 0)
             contentDescription = "Places for pane ${pane.label}"
             setOnClickListener { host.placesMenu(pane) }
+            Motion.press(this, 0.94f)
         }
-        addView(place, box(ViewGroup.LayoutParams.WRAP_CONTENT, context.dp(40)))
+        addView(place, box(LayoutParams.WRAP_CONTENT, context.dp(40)))
         crumbs.gravity = Gravity.CENTER_VERTICAL
         crumbScroll.isHorizontalScrollBarEnabled = false
+        crumbScroll.isHorizontalFadingEdgeEnabled = true
+        crumbScroll.setFadingEdgeLength(context.dp(14))
         crumbScroll.addView(crumbs)
+        // The open folder stays in sight when the bar gets another width.
+        crumbScroll.addOnLayoutChangeListener { _, left, _, right, _, oldLeft, _, oldRight, _ ->
+            if (right - left != oldRight - oldLeft) crumbScroll.post(::lastCrumb)
+        }
         addView(crumbScroll, box(0, context.dp(44), 1f).apply { setMargins(context.dp(4), 0, 0, 0) })
         for (button in listOf(select, back, up, more)) addView(button, box(context.dp(40), context.dp(44)))
     }
 
-    private fun searchRow() = searchRow.apply {
-        gravity = Gravity.CENTER_VERTICAL
-        setPadding(context.dp(12), 0, context.dp(8), 0)
+    private fun searchBar() = searchBar.apply {
+        setPadding(context.dp(12), 0, context.dp(10), 0)
         search.apply {
             hint = "Search this location"
             background = null
@@ -130,50 +149,116 @@ class PaneView(context: Context, val pane: Pane, private val host: Actions) : Li
                 true
             }
         }
-        addView(search, box(0, context.dp(44), 1f))
+        addView(search, box(0, context.dp(SEARCH), 1f))
         subfolders.apply {
             text = "Subfolders"
             textSize = 14f
             setTextColor(context.color(R.color.accent))
             setOnCheckedChangeListener { _, on -> if (!typing) pane.find(search.text.toString(), on) }
         }
-        addView(subfolders, box(ViewGroup.LayoutParams.WRAP_CONTENT, context.dp(44)))
+        addView(subfolders, box(LayoutParams.WRAP_CONTENT, context.dp(SEARCH)))
     }
 
-    private fun actions() = actions.apply {
-        gravity = Gravity.CENTER_VERTICAL
-        setPadding(context.dp(2), 0, context.dp(2), 0)
-        setBackgroundColor(context.color(R.color.bar))
+    private fun foot() = foot.apply {
+        setPadding(context.dp(4), 0, context.dp(4), 0)
         addView(HorizontalScrollView(context).apply {
             isHorizontalScrollBarEnabled = false
+            isHorizontalFadingEdgeEnabled = true
+            setFadingEdgeLength(context.dp(14))
+            // On a phone of 360 dp all three words and Paste have room side by side.
+            for (button in listOf(copy, cut, send, paste)) button.setPadding(context.dp(8), 0, context.dp(8), 0)
             addView(row(context) { for (button in listOf(copy, cut, send, delete)) addView(button) })
-        }, box(0, context.dp(48), 1f))
-        addView(paste, box(ViewGroup.LayoutParams.WRAP_CONTENT, context.dp(44)))
+        }, box(0, context.dp(44), 1f))
+        addView(paste, box(LayoutParams.WRAP_CONTENT, context.dp(44)))
     }
 
-    private fun show(moved: Boolean) {
-        val at = pane.location
-        val placeIcon = when {
-            at.isHome -> R.drawable.ic_panes
-            at.backend is PhotosBackend -> R.drawable.ic_photos
-            at.backend is com.newexplorer.core.ArchiveBackend -> R.drawable.ic_archive
-            at.backend is com.newexplorer.core.LocalBackend -> R.drawable.ic_phone
-            at.backend is com.newexplorer.core.CompanionBackend -> R.drawable.ic_pc
-            else -> R.drawable.ic_server
+    // MARK: Showing the pane
+
+    /** Remembers where the list stands, for the way back or a new look of the screen. */
+    fun keep() {
+        val at = front.at ?: return
+        val first = front.list.getChildAt(0) ?: return
+        pane.spots[at] = Spot(front.list.firstVisiblePosition, first.top - front.list.paddingTop)
+    }
+
+    private fun show(how: Move?) {
+        if (how != null) {
+            keep()
+            turning?.finish()
+            coming = how
         }
-        place.setCompoundDrawables(context.icon(placeIcon, size = 20), null, context.icon(R.drawable.ic_down, size = 14), null)
-        address()
+        bars(how)
+        if (pane.arrived) {
+            val way = coming
+            coming = null
+            when {
+                front.at == null -> front.fill(back = true)
+                way != null || front.at != pane.location -> turn(way ?: Move.IN)
+                else -> front.update()
+            }
+        }
+        busy()
+        note()
+    }
+
+    /** The new folder comes in over the old one, from the side where it lies. */
+    private fun turn(way: Move) {
+        val old = front
+        val new = pages.first { it !== old }
+        picking?.finish()
+        new.fill(back = way == Move.OUT)
+        front = new
+        new.list.visibility = View.VISIBLE
+        new.list.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
+        // The old list can't be tapped or read any more, however long it still shows.
+        old.list.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+        val side = (if (way == Move.IN) 1f else -1f) * if (layoutDirection == View.LAYOUT_DIRECTION_RTL) -1f else 1f
+        val seen = old.list.alpha
+        old.list.animate().cancel()
+        turning = Motion.run(Motion.travel, end = {
+            turning = null
+            old.list.visibility = View.INVISIBLE
+            old.list.alpha = 1f
+            old.list.translationX = 0f
+            old.clear()
+        }) { part ->
+            new.list.translationX = side * width * 0.24f * (1 - part)
+            new.list.alpha = (part * 1.5f).coerceIn(0f, 1f)
+            old.list.translationX = -side * width * 0.10f * part
+            old.list.alpha = seen * (1 - part * 2f).coerceIn(0f, 1f)
+        }
+    }
+
+    /** The bars of the pane. Only what changed is touched, because each touch costs a layout. */
+    private fun bars(how: Move?) {
+        val at = pane.location
+        if (headShown != at) {
+            headShown = at
+            val placeIcon = when {
+                at.isHome -> R.drawable.ic_panes
+                at.backend is PhotosBackend -> R.drawable.ic_photos
+                at.backend is com.newexplorer.core.ArchiveBackend -> R.drawable.ic_archive
+                at.backend is com.newexplorer.core.LocalBackend -> R.drawable.ic_phone
+                at.backend is com.newexplorer.core.CompanionBackend -> R.drawable.ic_pc
+                else -> R.drawable.ic_server
+            }
+            place.setCompoundDrawables(context.icon(placeIcon, size = 20), null, context.icon(R.drawable.ic_down, size = 14), null)
+            address(how)
+            appear(searchBar, !at.isHome, how != null)
+            appear(foot, !at.isHome, how != null)
+            subfolders.visibility = if (at.backend is PhotosBackend) View.GONE else View.VISIBLE
+        }
         back.on(pane.canGoBack)
         up.on(pane.canGoUp)
         select.on(!at.isHome)
-        select.setImageDrawable(context.icon(if (pane.selecting) R.drawable.ic_checked else R.drawable.ic_select))
-        select.contentDescription = if (pane.selecting) "Done selecting" else "Select"
-        searchRow.visibility = if (at.isHome) View.GONE else View.VISIBLE
-        actions.visibility = if (at.isHome) View.GONE else View.VISIBLE
+        val says = if (pane.selecting) "Done selecting" else "Select"
+        if (select.contentDescription != says) {
+            select.setImageDrawable(context.icon(if (pane.selecting) R.drawable.ic_checked else R.drawable.ic_select))
+            select.contentDescription = says
+        }
         typing = true
         if (search.text.toString() != pane.search) search.setText(pane.search)
-        subfolders.isChecked = pane.subfolders
-        subfolders.visibility = if (at.backend is PhotosBackend) View.GONE else View.VISIBLE
+        if (subfolders.isChecked != pane.subfolders) subfolders.isChecked = pane.subfolders
         typing = false
 
         val some = pane.selected.isNotEmpty()
@@ -181,19 +266,48 @@ class PaneView(context: Context, val pane: Pane, private val host: Actions) : Li
         copy.on(some)
         cut.on(some && writable)
         send.on(some)
-        delete.visibility = if (some && writable) View.VISIBLE else View.GONE
+        pop(delete, some && writable)
         val shelf = app.shelf
         paste.on(shelf != null && writable)
-        paste.text = if (shelf == null) "Paste here" else "Paste ${shelf.items.size}"
-        paste.contentDescription = if (shelf == null) "Paste here" else "Paste ${count(shelf.items.size, "item")} here"
-
-        rows.update()
-        if (moved) list.setSelection(0)
-        busy.visibility = if (pane.loading != null && pane.rows.isEmpty()) View.VISIBLE else View.GONE
-        note()
+        // With nothing to paste its room goes to Delete.
+        paste.visibility = if (some && shelf == null) View.GONE else View.VISIBLE
+        val words = if (shelf == null) "Paste here" else "Paste ${shelf.items.size}"
+        if (paste.text.toString() != words) {
+            paste.text = words
+            paste.contentDescription = if (shelf == null) "Paste here" else "Paste ${count(shelf.items.size, "item")} here"
+        }
     }
 
-    private fun address() {
+    /** A bar that a place doesn't need slides out over the nearest edge. */
+    private fun appear(bar: View, show: Boolean, move: Boolean) {
+        bar.animate().cancel()
+        val away = (if (bar === foot) 1 else -1) * context.dp(BAR).toFloat()
+        if (!move || !Motion.on || (bar.visibility == View.VISIBLE) == show) {
+            bar.visibility = if (show) View.VISIBLE else View.GONE
+            bar.alpha = 1f
+            bar.translationY = 0f
+            return
+        }
+        if (show) {
+            bar.visibility = View.VISIBLE
+            bar.alpha = 0f
+            bar.translationY = away / 2
+        }
+        bar.animate().alpha(if (show) 1f else 0f).translationY(if (show) 0f else away).setDuration(Motion.travel.millis).setInterpolator(Motion.travel)
+            .withEndAction { if (!show) bar.visibility = View.GONE }
+    }
+
+    /** A button that is only there when it can be used. */
+    private fun pop(button: View, show: Boolean) {
+        if ((button.visibility == View.VISIBLE) == show) return
+        button.visibility = if (show) View.VISIBLE else View.GONE
+        if (!show || !Motion.on) return
+        button.scaleX = 0.4f
+        button.scaleY = 0.4f
+        button.animate().scaleX(1f).scaleY(1f).setDuration(Motion.lively.millis).interpolator = Motion.lively
+    }
+
+    private fun address(how: Move?) {
         crumbs.removeAllViews()
         val parts = pane.location.crumbs()
         if (parts.isEmpty()) crumbs.addView(label(context, "Places", bold = true).apply { setPadding(context.dp(6), 0, 0, 0) })
@@ -210,33 +324,70 @@ class PaneView(context: Context, val pane: Pane, private val host: Actions) : Li
                 }
             })
         }
-        crumbScroll.post { crumbScroll.fullScroll(View.FOCUS_RIGHT) }
+        crumbScroll.post(::lastCrumb)
+        if (how == null || !Motion.on) return
+        crumbs.animate().cancel()
+        crumbs.alpha = 0f
+        crumbs.translationX = (if (how == Move.IN) 1 else -1) * context.dp(24).toFloat()
+        crumbs.animate().alpha(1f).translationX(0f).setDuration(Motion.travel.millis).interpolator = Motion.travel
+    }
+
+    /** The end of the address is what counts, but a long name is read from its start. */
+    private fun lastCrumb() {
+        val last = crumbs.getChildAt(crumbs.childCount - 1) ?: return
+        crumbScroll.scrollTo(minOf(last.left, maxOf(0, crumbs.width - crumbScroll.width)), 0)
+    }
+
+    /** A folder that is here at once shows no wheel. One that takes longer dims the old list and shows it. */
+    private fun busy() {
+        val waiting = pane.loading != null && (!pane.arrived || pane.rows.isEmpty())
+        val turn = ++waits
+        if (!waiting) {
+            busy.visibility = View.GONE
+            return
+        }
+        if (busy.visibility == View.VISIBLE) return
+        later(180) {
+            if (turn != waits) return@later
+            busy.visibility = View.VISIBLE
+            busy.alpha = 0f
+            busy.animate().alpha(1f).duration = 150
+            if (!pane.arrived && front.at != null) front.list.animate().alpha(0.25f).duration = 150
+        }
     }
 
     private fun note() {
-        note.removeAllViews()
-        note.orientation = VERTICAL
-        note.gravity = Gravity.CENTER
-        note.setPadding(context.dp(28), context.dp(8), context.dp(28), context.dp(8))
         val words = when {
-            pane.location.isHome -> null
+            pane.location.isHome || !pane.arrived -> null
             pane.problem != null -> pane.problem
             pane.loading != null || pane.rows.isNotEmpty() -> null
             pane.search.isNotBlank() -> "Nothing found for “${pane.search}”."
             else -> "This folder is empty."
         }
-        note.visibility = if (words == null) View.GONE else View.VISIBLE
-        if (words == null) return
+        if (words == null) {
+            note.visibility = View.GONE
+            return
+        }
+        val new = note.visibility != View.VISIBLE
+        note.visibility = View.VISIBLE
+        note.removeAllViews()
         noteWords.text = words
         noteWords.gravity = Gravity.CENTER
         note.addView(noteWords)
-        if (pane.problem != null) note.addView(wordButton(context, R.drawable.ic_refresh, "Try again") { pane.load() }, box(ViewGroup.LayoutParams.WRAP_CONTENT))
+        if (pane.problem != null) note.addView(wordButton(context, R.drawable.ic_refresh, "Try again") { pane.load() }, box(LayoutParams.WRAP_CONTENT))
+        if (!new || !Motion.on) return
+        note.alpha = 0f
+        note.animate().alpha(1f).duration = 220
     }
 
-    private fun tapped(index: Int) {
+    // MARK: The lists
+
+    private fun tapped(page: Page, index: Int) {
         host.activate(pane)
-        if (pane.location.isHome) return host.home(pane)[index].tap()
-        val entry = pane.rows.getOrNull(index) ?: return
+        // While the next folder is on its way, the old rows don't stand for anything.
+        if (page !== front || page.at != pane.location) return
+        if (pane.location.isHome) return page.home[index].tap()
+        val entry = page.items.getOrNull(index) ?: return
         when {
             pane.selecting -> pane.toggle(entry)
             entry.isFolder -> pane.open(Location(pane.location.backend, entry.path))
@@ -244,91 +395,180 @@ class PaneView(context: Context, val pane: Pane, private val host: Actions) : Li
         }
     }
 
-    private fun held(index: Int): Boolean {
+    private fun held(page: Page, index: Int): Boolean {
         host.activate(pane)
+        if (page !== front || page.at != pane.location) return false
         if (pane.location.isHome) {
-            val hold = host.home(pane)[index].hold ?: return false
+            val hold = page.home[index].hold ?: return false
             hold()
             return true
         }
-        val entry = pane.rows.getOrNull(index) ?: return false
+        val entry = page.items.getOrNull(index) ?: return false
         if (pane.selecting) pane.toggle(entry) else host.itemMenu(pane, entry)
         return true
     }
 
-    private class Row(val view: LinearLayout, val tick: ImageView, val picture: ImageView, val name: TextView, val detail: TextView, val arrow: ImageView)
+    /** The search goes away under the head with the first rows, and comes back with them. */
+    private fun follow(page: Page) {
+        if (page !== front || searchBar.visibility != View.VISIBLE || pane.location.isHome) return
+        val list = page.list
+        val away = when {
+            search.isFocused || list.childCount == 0 -> 0
+            list.firstVisiblePosition > 0 -> Int.MAX_VALUE
+            else -> list.paddingTop - list.getChildAt(0).top
+        }.coerceIn(0, context.dp(SEARCH + GAP))
+        val part = away / context.dp(SEARCH + GAP).toFloat()
+        if (searchBar.translationY == -away.toFloat() && turning == null) return
+        searchBar.animate().cancel()
+        searchBar.translationY = -away.toFloat()
+        searchBar.alpha = (1 - part * 1.3f).coerceIn(0f, 1f)
+    }
 
-    private inner class Rows : BaseAdapter() {
-        private var home: List<Choice> = emptyList()
+    private fun pickTo(on: Boolean) {
+        val goal = if (on) 1f else 0f
+        if (pick == goal && picking == null) return
+        picking?.stop()
+        picking = Motion.run(Motion.quick, pick, goal, end = { picking = null }) { part ->
+            pick = part.coerceIn(0f, 1f)
+            front.each { it.picking = pick }
+        }
+    }
 
-        fun update() {
+    /** One list with what it shows now. It keeps that until it is filled again, whatever the pane does. */
+    private inner class Page : BaseAdapter(), AbsListView.OnScrollListener {
+        var at: Location? = null
+        var items: List<Entry> = emptyList()
+        var home: List<Choice> = emptyList()
+        private var dates = Dates(context)
+        private var moving = false
+
+        val list = PaneList(context).apply {
+            divider = null
+            clipToPadding = false
+            overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
+            scrollBarSize = context.dp(3)
+            selector = InsetDrawable(context.touchable(corner = 14), context.dp(6), context.dp(1), context.dp(6), context.dp(1))
+            setOnItemClickListener { _, _, index, _ -> tapped(this@Page, index) }
+            setOnItemLongClickListener { _, _, index, _ -> held(this@Page, index) }
+            adapter = this@Page
+            visibility = View.INVISIBLE
+            setOnScrollListener(this@Page)
+        }
+
+        fun each(body: (RowView) -> Unit) {
+            for (i in 0 until list.childCount) (list.getChildAt(i) as? RowView)?.let(body)
+        }
+
+        /** Takes what the pane has now. [back] puts the list where it stood when it was left. */
+        fun fill(back: Boolean) {
+            at = pane.location
+            items = pane.rows
             home = if (pane.location.isHome) host.home(pane) else emptyList()
+            dates = Dates(context)
+            pick = if (pane.selecting) 1f else 0f
+            val side = context.dp(GAP)
+            list.setPadding(0, context.dp(BAR + 2 * GAP + if (pane.location.isHome) 0 else SEARCH + GAP), 0, if (pane.location.isHome) 2 * side else context.dp(BAR + 2 * GAP))
+            stage.low = if (pane.location.isHome) 12 else 34
+            list.visibility = View.VISIBLE
+            notifyDataSetChanged()
+            val spot = if (back) pane.spots[pane.location] else null
+            // The list learns of its new padding only with the next layout, and until then counts from the old one.
+            val shift = list.paddingTop - list.listPaddingTop
+            if (spot != null && spot.row < count) list.setSelectionFromTop(spot.row, spot.offset + shift) else list.setSelectionFromTop(0, shift)
+        }
+
+        fun clear() {
+            at = null
+            items = emptyList()
+            home = emptyList()
             notifyDataSetChanged()
         }
 
-        override fun getCount() = if (pane.location.isHome) home.size else pane.rows.size
-        override fun getItem(index: Int): Any = if (pane.location.isHome) home[index] else pane.rows[index]
+        /** The same folder with other rows, or the same rows with other ticks. */
+        fun update() {
+            if (pane.location.isHome) {
+                home = host.home(pane)
+                notifyDataSetChanged()
+                return
+            }
+            if (items !== pane.rows) change()
+            each { row -> row.tick(row.item in pane.selected, move = true) }
+            pickTo(pane.selecting)
+        }
+
+        /** Rows that stay glide to their new places, and new ones fade in. */
+        private fun change() {
+            val before = HashMap<String, Int>()
+            if (Motion.on && !moving && list.isShown) each { before[it.item] = it.top + it.translationY.toInt() }
+            items = pane.rows
+            notifyDataSetChanged()
+            if (before.isEmpty()) return
+            list.viewTreeObserver.addOnPreDrawListener(object : ViewTreeObserver.OnPreDrawListener {
+                override fun onPreDraw(): Boolean {
+                    list.viewTreeObserver.removeOnPreDrawListener(this)
+                    each { row ->
+                        val old = before[row.item]
+                        if (old == row.top) return@each
+                        if (old == null) row.alpha = 0f else row.translationY = (old - row.top).toFloat()
+                        row.animate().alpha(1f).translationY(0f).setDuration(Motion.quick.millis).interpolator = Motion.quick
+                    }
+                    return true
+                }
+            })
+        }
+
+        override fun onScrollStateChanged(view: AbsListView, state: Int) {
+            moving = state != AbsListView.OnScrollListener.SCROLL_STATE_IDLE
+        }
+
+        override fun onScroll(view: AbsListView, first: Int, shown: Int, all: Int) = follow(this)
+
+        override fun getCount() = if (at?.isHome == true) home.size else items.size
+        override fun getItem(index: Int): Any = if (at?.isHome == true) home[index] else items[index]
         override fun getItemId(index: Int) = index.toLong()
 
         override fun getView(index: Int, old: View?, parent: ViewGroup): View {
-            val row = old?.tag as? Row ?: make()
-            if (pane.location.isHome) {
+            val row = old as? RowView ?: RowView(context)
+            row.rest()
+            if (at?.isHome == true) {
                 val item = home[index]
-                fill(row, item.title, item.detail, false)
-                app.thumbnails.none(row.picture, item.icon, R.color.accent)
-                row.view.contentDescription = listOfNotNull(item.title, item.detail).joinToString(", ")
-                return row.view
+                row.picking = 0f
+                row.tick(on = false, move = false)
+                row.fill(item.title, item.title, item.detail, Icons.get(context, item.icon, R.color.accent, 26), arrow = false) {
+                    listOfNotNull(item.title, item.detail).joinToString(", ")
+                }
+                return row
             }
-            val entry = pane.rows[index]
-            fill(row, entry.name, detail(entry), entry.isFolder && !pane.selecting)
-            app.thumbnails.show(row.picture, Source(pane.location.backend!!, entry))
-            val ticked = entry.path in pane.selected
-            row.tick.visibility = if (pane.selecting) View.VISIBLE else View.GONE
-            row.tick.setImageDrawable(context.icon(if (ticked) R.drawable.ic_checked else R.drawable.ic_unchecked, if (ticked) R.color.accent else R.color.quiet))
-            row.view.setBackgroundColor(if (ticked) context.color(R.color.pressed) else 0)
-            row.view.contentDescription = buildString {
-                append(entry.name)
-                append(if (entry.isFolder) ", folder" else ", ${detail(entry)}")
-                if (pane.selecting) append(if (ticked) ", selected" else ", not selected")
+            val entry = items[index]
+            val folder = Paths.parent(entry.path).takeIf { it != at?.path }?.removePrefix(at?.path.orEmpty())?.trim('/')?.takeIf { it.isNotEmpty() }
+            val detail = RowView.detail(entry, dates, folder)
+            row.picking = pick
+            row.tick(entry.path in pane.selected, move = false)
+            row.fill(entry.path, entry.name, detail, Icons.get(context, kindIcon(entry), if (entry.isFolder) R.color.folder else R.color.quiet, 26), entry.isFolder) {
+                buildString {
+                    append(entry.name)
+                    append(if (entry.isFolder) ", folder" else ", $detail")
+                    if (pane.selecting) append(if (entry.path in pane.selected) ", selected" else ", not selected")
+                }
             }
-            return row.view
-        }
-
-        private fun fill(row: Row, name: String, detail: String?, arrow: Boolean) {
-            row.name.text = name
-            row.detail.text = detail
-            row.detail.visibility = if (detail.isNullOrEmpty()) View.GONE else View.VISIBLE
-            row.arrow.visibility = if (arrow) View.VISIBLE else View.GONE
-            row.tick.visibility = View.GONE
-            row.view.setBackgroundColor(0)
-        }
-
-        private fun detail(entry: Entry): String = listOfNotNull(
-            entry.size?.let(Bytes::size),
-            date(context, entry.modified).takeIf { it.isNotEmpty() },
-            // A find in a subfolder says where it is.
-            Paths.parent(entry.path).takeIf { it != pane.location.path }?.removePrefix(pane.location.path)?.trim('/')?.takeIf { it.isNotEmpty() },
-        ).joinToString(" · ")
-
-        private fun make(): Row {
-            val tick = ImageView(context)
-            val picture = ImageView(context).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
-            val name = label(context, "").oneLine()
-            val detail = label(context, "", 13f, R.color.quiet).oneLine(TextUtils.TruncateAt.END)
-            val arrow = ImageView(context).apply { setImageDrawable(context.icon(R.drawable.ic_next, R.color.quiet, 18)) }
-            val view = row(context) {
-                minimumHeight = context.dp(56)
-                setPadding(context.dp(12), context.dp(6), context.dp(12), context.dp(6))
-                addView(tick, box(context.dp(24), context.dp(24)).apply { marginEnd = context.dp(10) })
-                addView(picture, box(context.dp(40), context.dp(40)))
-                addView(column(context) {
-                    setPadding(context.dp(12), 0, context.dp(8), 0)
-                    addView(name)
-                    addView(detail)
-                }, box(0, weight = 1f))
-                addView(arrow, box(context.dp(18), context.dp(18)))
-            }
-            return Row(view, tick, picture, name, detail, arrow).also { view.tag = it }
+            at?.backend?.let { app.thumbnails.show(row, Source(it, entry)) }
+            return row
         }
     }
+
+    private companion object {
+        const val GAP = 6
+        const val BAR = 48
+        const val SEARCH = 44
+    }
+}
+
+/** A list whose rows never lie on each other, so fading it needs no picture of its own. */
+class PaneList(context: Context) : ListView(context) {
+    override fun hasOverlappingRendering() = false
+
+    /** A list that is on its way out takes no touch. */
+    @SuppressLint("ClickableViewAccessibility")
+    override fun onTouchEvent(event: MotionEvent) =
+        importantForAccessibility != View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS && super.onTouchEvent(event)
 }

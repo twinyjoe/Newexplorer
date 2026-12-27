@@ -1,15 +1,38 @@
 <!-- The iPhone app's colors (App/Seaglass.swift). context/ui-context.md says where each one is used. -->
 <resources>
-    <color name="accent">#0065DC</color>
+    <color name="accent">#005AC6</color>
     <color name="on_accent">#FFFFFF</color>
     <color name="canvas">#EDF2FA</color>
     <color name="panel">#FFFFFF</color>
     <color name="bar">#F6F9FD</color>
     <color name="words">#111418</color>
-    <color name="quiet">#5F6672</color>
+    <color name="quiet">#565D69</color>
     <color name="hairline">#1A000000</color>
     <color name="pressed">#1F0065DC</color>
-    <color name="danger">#CC0017</color>
+    <color name="danger">#C40016</color>
     <color name="folder">#0A84C6</color>
     <color name="icon_ground">#0E2233</color>
+
+    <!-- What is poured over the blurred ground: a pane, a floating bar with and without live blur, a dialog, the chosen tab. -->
+    <color name="pane">#C4FFFFFF</color>
+    <color name="glass">#B3FFFFFF</color>
+    <color name="glass_still">#F8F8FBFF</color>
+    <color name="sheet">#BFFFFFFF</color>
+    <color name="blob">#CCFFFFFF</color>
+    <color name="on_blob">#005AC6</color>
+    <!-- The light that an edge of glass catches. -->
+    <color name="rim_high">#F2FFFFFF</color>
+    <color name="rim_low">#40FFFFFF</color>
+    <color name="rim_foot">#A6FFFFFF</color>
+    <color name="shade">#33506B</color>
+
+    <!-- The landscape behind the glass. -->
+    <color name="sky_top">#6FA6DE</color>
+    <color name="sky_middle">#AECDEE</color>
+    <color name="sky_low">#F1DCCB</color>
+    <color name="sky_foot">#EAD2BD</color>
+    <color name="sun">#F2FFE2BE</color>
+    <color name="hill_far">#A7C6B0</color>
+    <color name="hill_near">#6F9C84</color>
+    <color name="hill_side">#557F6C</color>
 </resources>
