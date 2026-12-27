@@ -52,8 +52,8 @@ object Sort {
 data class Measured(val bytes: Long, val files: Int, val folders: Int)
 
 object Tools {
-    /** Visits everything below [path], folders before what they hold. A folder that can't be opened is passed to [skipped]. */
-    fun walk(backend: Backend, path: String, meter: Meter, skipped: (String) -> Unit = {}, visit: (Entry) -> Unit) {
+    /** Visits everything below [path] that is [wanted], folders before what they hold. A folder that can't be opened is passed to [skipped]. */
+    fun walk(backend: Backend, path: String, meter: Meter, skipped: (String) -> Unit = {}, wanted: (Entry) -> Boolean = { true }, visit: (Entry) -> Unit) {
         val waiting = ArrayDeque(listOf(path to 0))
         while (waiting.isNotEmpty()) {
             meter.check()
@@ -66,6 +66,7 @@ object Tools {
                 continue
             }
             for (item in items) {
+                if (!wanted(item)) continue
                 visit(item)
                 if (item.isFolder && depth < 128) waiting.addLast(item.path to depth + 1)
             }
@@ -118,10 +119,10 @@ object Tools {
 
     class DuplicateReport(val groups: List<Duplicates>, val skipped: Int)
 
-    fun duplicates(backend: Backend, path: String, meter: Meter): DuplicateReport {
+    fun duplicates(backend: Backend, path: String, meter: Meter, wanted: (Entry) -> Boolean = { true }): DuplicateReport {
         val bySize = HashMap<Long, MutableList<Entry>>()
         var skipped = 0
-        walk(backend, path, meter, { skipped++ }) { item ->
+        walk(backend, path, meter, { skipped++ }, wanted) { item ->
             val size = item.size
             if (!item.isFolder && size != null && size > 0) bySize.getOrPut(size) { ArrayList() } += item
         }
@@ -156,10 +157,10 @@ object Tools {
     }
 
     /**
-     * Deletes [chosen] from one group. At least one copy always stays, and a file that changed since the search is kept,
+     * Deletes [chosen] from one group, in the way of [remove]. At least one copy always stays, and a file that changed since the search is kept,
      * also when it is the one that stays: then nothing is deleted.
      */
-    fun deleteDuplicates(backend: Backend, group: Duplicates, chosen: Set<String>, meter: Meter): List<String> {
+    fun deleteDuplicates(backend: Backend, group: Duplicates, chosen: Set<String>, meter: Meter, remove: (String) -> Unit = { backend.delete(it) }): List<String> {
         val stay = group.files.filter { it.path !in chosen }
         fun unchanged(path: String) = group.revisions[path].let { it != null && backend.revision(path) == it }
         if (stay.none { unchanged(it.path) }) throw ExplorerError("The copy to keep changed since the search. Nothing was deleted.")
@@ -167,7 +168,7 @@ object Tools {
         for (file in group.files.filter { it.path in chosen }) {
             meter.check()
             if (!unchanged(file.path)) continue
-            backend.delete(file.path)
+            remove(file.path)
             deleted += file.path
         }
         return deleted

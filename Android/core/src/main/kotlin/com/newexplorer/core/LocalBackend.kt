@@ -65,7 +65,7 @@ class LocalBackend(val root: File, override val title: String, override val writ
         val file = file(path)
         if (size != null && size > 0) {
             val free = file.parentFile?.usableSpace ?: 0
-            if (free in 1 until size) throw ExplorerError("There isn’t enough space: ${Bytes.size(size)} needed, ${Bytes.size(free)} free.")
+            if (free in 1 until size) throw NoSpace("There isn’t enough space: ${Bytes.size(size)} needed, ${Bytes.size(free)} free.")
         }
         if (!file.createNewFile()) throw ExplorerError("“${file.name}” already exists.")
         FileOutputStream(file).use { output ->

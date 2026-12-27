@@ -9,6 +9,9 @@ import java.util.concurrent.atomic.AtomicLong
 /** A problem with words the person can read as they are. */
 open class ExplorerError(message: String, cause: Throwable? = null) : Exception(message, cause)
 
+/** Not enough room for a copy, which was found out before it began. */
+class NoSpace(message: String) : ExplorerError(message)
+
 /** Raised when the person picks Stop in the "name already exists" question. */
 class TransferStopped : Exception()
 
