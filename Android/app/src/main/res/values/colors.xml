@@ -35,4 +35,33 @@
     <color name="hill_far">#A7C6B0</color>
     <color name="hill_near">#6F9C84</color>
     <color name="hill_side">#557F6C</color>
+
+    <!-- A background that someone chose: clearer panes over it, the ink that stands on it, and what dims a photo at night. -->
+    <color name="pane_clear">#9EFFFFFF</color>
+    <color name="ink_dark">#111418</color>
+    <color name="ink_bright">#F2F3F5</color>
+    <color name="dusk">#00000000</color>
+
+    <!-- The backgrounds. The first two are the ground from top to foot, and Art says what the others are. -->
+    <array name="bloom">
+        <item>#FFD9E8</item><item>#CFE0FF</item><item>#FFFF9EB5</item><item>#FFFFC27A</item><item>#FFB79CFF</item><item>#FF7CC4FF</item><item>#FFFF8FD0</item>
+    </array>
+    <array name="lagoon">
+        <item>#BFF3EC</item><item>#8FE3E6</item><item>#FFFFF6D0</item><item>#80FFFFFF</item>
+        <item>#8CE5DD</item><item>#5FD3D6</item><item>#38BCCB</item><item>#1FA3BF</item><item>#1587AE</item><item>#0F6C9A</item>
+    </array>
+    <array name="dunes">
+        <item>#FFD3B0</item><item>#FFE9CF</item><item>#FFFFB37E</item><item>#FFF6E3</item>
+        <item>#F6C39A</item><item>#E3A07C</item><item>#F4B07C</item><item>#D07F5C</item><item>#EE9A66</item><item>#B9634A</item><item>#DE8353</item><item>#9A4C40</item>
+    </array>
+    <array name="aurora">
+        <item>#A9C8FF</item><item>#E6D9FF</item><item>#80FFFFFF</item><item>#F05CE0B0</item><item>#E04FC4F0</item><item>#E0C48CFF</item><item>#7C93C9</item><item>#5F78B0</item>
+    </array>
+    <array name="ribbons">
+        <item>#CDB7FF</item><item>#9FD8FF</item><item>#0C1B2A6B</item>
+        <item>#FF9FB2</item><item>#FFC36B</item><item>#FF8A7A</item><item>#C58BFF</item><item>#7FA2FF</item><item>#5FD0EA</item><item>#7CE3C1</item>
+    </array>
+    <array name="petals">
+        <item>#EAF1FF</item><item>#FFE3EC</item><item>#C0FF7AA8</item><item>#C0FFA45C</item><item>#C0FFD75E</item><item>#C06FD6A8</item><item>#C05AB4FF</item><item>#C0A98BFF</item>
+    </array>
 </resources>

@@ -99,6 +99,12 @@ fun wordButton(context: Context, icon: Int, word: String, color: Int = R.color.a
     setOnClickListener(tap)
 }
 
+/** Draws a view and everything in it once more. */
+fun View.redraw() {
+    invalidate()
+    if (this is ViewGroup) for (i in 0 until childCount) getChildAt(i).redraw()
+}
+
 fun View.on(enabled: Boolean) {
     val goal = if (enabled) 1f else 0.35f
     if (isEnabled == enabled && alpha == goal) return
@@ -149,19 +155,20 @@ fun dialog(context: Context, title: String, message: CharSequence? = null, view:
     }.create().also { it.glass(menu = false) }
 
 /** Shows a dialog on a sheet of glass. A menu lies at the foot of the screen, where a thumb reaches it. */
-fun AlertDialog.glass(menu: Boolean) {
+fun AlertDialog.glass(menu: Boolean, dim: Float = 0.32f): Glass.Sheet {
     val window = window!!
     val screen = generateSequence(context) { (it as? android.content.ContextWrapper)?.baseContext }.firstNotNullOfOrNull { it as? Activity }
     val space = context.dp(if (menu) 8 else 20)
     val sheet = Glass.Sheet(window.decorView, space, context.dp(if (menu) 30 else 26).toFloat())
     window.setBackgroundDrawable(sheet)
-    window.setDimAmount(0.32f)
+    if (dim == 0f) window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND) else window.setDimAmount(dim)
     window.setWindowAnimations(if (menu) R.style.Motion_Menu else R.style.Motion_Question)
     if (menu) window.setGravity(Gravity.BOTTOM)
     if (screen != null) Glass.look(screen) { sheet.show(it) }
     show()
     for (which in listOf(AlertDialog.BUTTON_POSITIVE, AlertDialog.BUTTON_NEGATIVE, AlertDialog.BUTTON_NEUTRAL)) getButton(which)?.isAllCaps = false
     if (menu) window.setLayout(MATCH_PARENT, WRAP_CONTENT)
+    return sheet
 }
 
 fun tell(context: Context, title: String, message: CharSequence) {

@@ -17,6 +17,10 @@ The values are in `app/src/main/res/values/colors.xml` and `values-night/colors.
 | Open tab, and its words | `blob`, `on_blob` | white at 80 %, `#005AC6` | white at 19 %, `#F2F3F5` |
 | Light on an edge of glass | `rim_high`, `rim_low`, `rim_foot` | white at 95, 25, 65 % | white at 45, 8, 22 % |
 | Landscape | `sky_…`, `sun`, `hill_…` | a morning, as on the iPhone | the same place at night |
+| Pane over a chosen background | `pane_clear` | white at 62 % | `#121519` at 60 % |
+| Name of the app, clock and buttons on a chosen background | `ink_dark`, `ink_bright` | `#111418`, `#F2F3F5` | the same, whichever suits |
+| What dims a photo | `dusk` | nothing | black at 30 % |
+| The six backgrounds | arrays `bloom`, `lagoon`, … | | |
 | Page ground of the plain look | `canvas` | `#EDF2FA` | `#1A1A1A` |
 | Pane of the plain look | `panel` | `#FFFFFF` | `#262626` |
 | Bar of the plain look | `bar` | `#F6F9FD` | `#202226` |
@@ -29,7 +33,7 @@ The values are in `app/src/main/res/values/colors.xml` and `values-night/colors.
 | Delete, replace, errors | `danger` | `#C40016` | `#FF9A9A` |
 | Folders | `folder` | `#0A84C6` | `#58B6EA` |
 
-Words have at least 4.5 to 1 on every piece of glass, over every part of the landscape. `MotionTest` works it out, so a new color has to pass there.
+Words have at least 4.5 to 1 on every piece of glass, over every part of the landscape. `MotionTest` works it out, so a new color has to pass there. Over a chosen background or a photo `Tone` sees to it, see [unit 20](specs/20-backgrounds.md).
 
 There is no color for success. It is said in words.
 

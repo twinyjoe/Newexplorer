@@ -155,7 +155,8 @@ class ScreensTest {
             assertEquals(1f, old.alpha, 0f)
             assertTrue(old.childCount > 0)
             Thread.sleep(2)
-            shadowOf(android.os.Looper.getMainLooper()).idle()
+            // A layout that waits for the next picture holds up everything behind it, so time has to go on a little.
+            shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(1))
         }
         assertEquals(android.view.View.VISIBLE, new.visibility)
         val way = pictures(screen, 900) { new.translationX }
@@ -168,7 +169,8 @@ class ScreensTest {
         pane.goBack()
         while (!pane.arrived) {
             Thread.sleep(2)
-            shadowOf(android.os.Looper.getMainLooper()).idle()
+            // A layout that waits for the next picture holds up everything behind it, so time has to go on a little.
+            shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(1))
         }
         val back = pictures(screen, 900) { old.translationX }
         assertTrue("$back", back.first() < -20f && back.last() == 0f)

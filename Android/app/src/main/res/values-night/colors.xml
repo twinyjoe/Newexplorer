@@ -30,4 +30,29 @@
     <color name="hill_far">#25443F</color>
     <color name="hill_near">#17332D</color>
     <color name="hill_side">#0F2622</color>
+
+    <color name="pane_clear">#99121519</color>
+    <color name="dusk">#4D000000</color>
+
+    <array name="bloom">
+        <item>#1B1033</item><item>#0C1A3A</item><item>#FFB32A6B</item><item>#FFB8561F</item><item>#FF5A32C8</item><item>#FF1565B8</item><item>#FF9C2A86</item>
+    </array>
+    <array name="lagoon">
+        <item>#06242F</item><item>#07394A</item><item>#8C2F8F8C</item><item>#4D8FF0E4</item>
+        <item>#0B4F5C</item><item>#0A6470</item><item>#0A5670</item><item>#0A4566</item><item>#0A3558</item><item>#092747</item>
+    </array>
+    <array name="dunes">
+        <item>#1D1636</item><item>#5A2F45</item><item>#B3B0533F</item><item>#F2D9B8</item>
+        <item>#6B3F49</item><item>#472A3C</item><item>#7A4540</item><item>#432435</item><item>#8A4C39</item><item>#3A1E2D</item><item>#6E3A33</item><item>#26141F</item>
+    </array>
+    <array name="aurora">
+        <item>#050B1E</item><item>#10234A</item><item>#CCFFFFFF</item><item>#E61FD39A</item><item>#CC1C9FD8</item><item>#CC8A4DE0</item><item>#0B1A2E</item><item>#060E1C</item>
+    </array>
+    <array name="ribbons">
+        <item>#1C1040</item><item>#0A2342</item><item>#1F000000</item>
+        <item>#8E1F52</item><item>#A6471F</item><item>#8C2436</item><item>#5A2AA8</item><item>#2A46B8</item><item>#0F6F96</item><item>#0E7A62</item>
+    </array>
+    <array name="petals">
+        <item>#0D1026</item><item>#24102A</item><item>#B3C22E6B</item><item>#B3C25A1E</item><item>#B3A8851C</item><item>#B31F8A5E</item><item>#B31E6EC2</item><item>#B36442C9</item>
+    </array>
 </resources>

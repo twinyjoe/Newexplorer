@@ -31,6 +31,7 @@ import java.io.File
 class Actions(private val screen: MainActivity) {
     private val app = screen.app
     val connections = Connections(screen, this)
+    val backgrounds = Backgrounds(screen)
 
     fun activate(pane: Pane) = screen.activate(pane)
     fun hideKeyboard(view: View) = screen.hideKeyboard(view)
@@ -541,6 +542,20 @@ class Actions(private val screen: MainActivity) {
                     settings.applyLook(context)
                     screen.recreate()
                 }
+            }, box(ViewGroup.LayoutParams.MATCH_PARENT))
+            addView(row(context) {
+                background = context.touchable()
+                minimumHeight = context.dp(56)
+                addView(column(context) {
+                    addView(label(context, "Background", bold = true))
+                    addView(label(context, if (settings.solid) "Off with the plain look" else settings.background.title, 14f, R.color.quiet))
+                }, box(0, weight = 1f))
+                addView(android.widget.ImageView(context).apply { setImageDrawable(context.icon(R.drawable.ic_next, R.color.quiet, 18)) }, box(context.dp(18), context.dp(18)))
+                setOnClickListener {
+                    shown.dismiss()
+                    backgrounds.show()
+                }
+                on(!settings.solid)
             }, box(ViewGroup.LayoutParams.MATCH_PARENT))
             addView(line(context))
             addView(check(context, "Plain look without glass", settings.solid) { on ->

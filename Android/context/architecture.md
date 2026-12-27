@@ -22,7 +22,7 @@
 - `core/…/PhoneServer.kt`: answers the requests of a paired PC for this phone's files and photos. `PhoneLink.kt`: the connections that the phone leaves at the PC for them.
 - `app/…/PcAccess.kt`: which PCs may open this phone, and the service that keeps it reachable.
 - `app/…/Pane.kt`: what a pane shows. `PaneView.kt` only draws it.
-- `app/…/Glass.kt`, `Motion.kt`, `Pace.kt`: the look of the glass, the springs, and the watch over both. `RowView.kt` draws a row, `Leaf.kt` turns the pages of the viewer, `Panes.kt` holds the two panes.
+- `app/…/Glass.kt`, `Motion.kt`, `Pace.kt`: the look of the glass, the springs, and the watch over both. `Background.kt`, `Backgrounds.kt`, `Tone.kt`: the backgrounds, the list to choose one, and reading on them. `RowView.kt` draws a row, `Leaf.kt` turns the pages of the viewer, `Panes.kt` holds the two panes.
 - `app/…/Actions.kt`: what buttons and menus do. `Connections.kt`: PCs and servers.
 - `app/…/Work.kt`: one long operation at a time, its questions, and the service that keeps Android from ending it.
 - `app/…/ViewerActivity.kt`: one file on the screen. `PanZoomView.kt` and `ModelView.kt` draw.
@@ -35,7 +35,8 @@
 
 - `files/operations.journal`: each step of a running transfer, so the next start can finish or undo it.
 - `files/Documents`: the place **App files**.
-- Preferences `settings`: look, plain look, whether live glass was too slow, hidden files, tabs, this phone's ID.
+- `files/background.jpg`: the person's own photo behind the glass.
+- Preferences `settings`: look, background, plain look, whether live glass was too slow, hidden files, tabs, this phone's ID.
 - Preferences `servers`: saved PCs and servers, encrypted with a key in the Android Keystore.
 - `cache/opened`: files from servers and archives that were opened. Emptied at every start.
 - Hidden `.NX-put-…` and `.NX-old-…` next to a target: a copy that isn't proved yet, and the old version until it is.

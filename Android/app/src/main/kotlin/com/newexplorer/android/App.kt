@@ -54,6 +54,8 @@ open class App : Application() {
         journal = Journal(File(filesDir, "operations.journal"))
         servers = Servers(this, lock)
         places = Places(this)
+        // Read ahead, so the first screen doesn't wait for it.
+        if (settings.background == Background.PHOTO) background.execute { OwnPhoto.get(this) }
         // Copies that a crash or an empty battery ended are finished or undone before anything new starts.
         background.execute {
             File(cacheDir, OPENED).deleteRecursively()
@@ -128,6 +130,11 @@ class Settings(context: Context) {
     var look: Look
         get() = Look.values().getOrElse(store.getInt("look", 0)) { Look.SYSTEM }
         set(value) = store.edit().putInt("look", value.ordinal).apply()
+
+    /** What lies behind the glass. One that this version doesn't know counts as the default. */
+    var background: Background
+        get() = store.getString("background", null).let { name -> Background.values().firstOrNull { it.name == name } } ?: Background.HILLS
+        set(value) = store.edit().putString("background", value.name).apply()
     var hidden: Boolean
         get() = store.getBoolean("hidden", false)
         set(value) = store.edit().putBoolean("hidden", value).apply()

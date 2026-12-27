@@ -4,11 +4,11 @@ Last change: 27 December 2026.
 
 ## Current phase
 
-Version 0.1.86 has the glass look and the new motion of [unit 19](specs/19-glass-and-motion.md). It ran on Android 13 in a virtual computer, but not on a phone yet. Version 0.1.84 works on the maintainer's phone, which has Android 13, over Wi-Fi and the USB cable.
+Version 0.1.87 has the backgrounds of [unit 20](specs/20-backgrounds.md) on top of the glass look and motion of [unit 19](specs/19-glass-and-motion.md). It ran on Android 13 in a virtual computer, but not on a phone yet. Version 0.1.84 works on the maintainer's phone, which has Android 13, over Wi-Fi and the USB cable. They got 0.1.86 on 27 December 2026 and liked it, but didn't say how it runs.
 
 ## Current goal
 
-0.1.86 on the real phone: is it smooth, and does the live glass stay on? Then resuming copies that were cut off.
+A home page for the view with one pane, from a picture of the maintainer. Then 0.1.87 or later on the real phone: is it smooth, and does the live glass stay on?
 
 ## Completed
 
@@ -19,8 +19,17 @@ Version 0.1.86 has the glass look and the new motion of [unit 19](specs/19-glass
 - Unit 09, [Companion on Linux](specs/09-companion-on-linux.md). It was installed on Linux Lite 7, which is based on Ubuntu 24.04.
 - Unit 10, [the USB cable](specs/10-usb-cable.md). The maintainer used it on 26 December 2026. Its speed and a cable pulled out during a copy weren't tried there.
 - Unit 19, [glass and motion](specs/19-glass-and-motion.md), version 0.1.86.
+- Unit 20, [backgrounds](specs/20-backgrounds.md), version 0.1.87.
 
 ### What was run
+
+| Version 0.1.87 | Result |
+| --- | --- |
+| The finished APK on Android 13 (`nosdk/phone`) | Installed over 0.1.86. All six backgrounds and a photo in light and dark, chosen in the app. A photo picked with Android's own list. A very bright and busy photo stays readable. Plain look, milky look and a turned phone. No crash. |
+| The default against 0.1.86 there | The same to the pixel where the background shows. |
+| Scrolling there with the default, against 0.1.86 | The same: middle frame 4.1 and 3.9 ms, on average 10.5 and 10.4. With a photo the test was too coarse to tell, because swipes arrive as taps there. The work for each frame is the same by design. |
+| `:apk:test`, 56 tests | Passed, without real drawing, 6 skipped for want of Companion. |
+
 
 | Version 0.1.86 | Result |
 | --- | --- |
@@ -49,7 +58,7 @@ Version 0.1.86 has the glass look and the new motion of [unit 19](specs/19-glass
 
 ### What was not run
 
-- Version 0.1.86 on a phone: how smooth it is there, what the glass costs the graphics chip, and whether `Pace` judges it right.
+- Versions 0.1.86 and 0.1.87 on a phone: how smooth it is there, what the glass costs the graphics chip, and whether `Pace` judges it right.
 - `:apk:test` with real drawing, and so its pictures. It needs `nativeruntime-dist-compat`, and Maven Central sent no more of that file to this computer that day. The tests ran in Robolectric's older mode. The pictures came from Android 13 itself.
 - How a file opens and closes over the list. In the virtual computer the first picture of the viewer takes longer than Android waits, so the screen is black in between. A phone has to show whether it is smooth there.
 - Zooming a picture with two taps or two fingers, and video, sound, PDF and 3D in the new viewer.

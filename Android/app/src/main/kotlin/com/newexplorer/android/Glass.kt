@@ -73,21 +73,151 @@ object Glass {
         }
     }
 
-    private class Ground(val key: List<Int>, val clear: Small, val frost: Small)
+    /** What is behind the glass at one size of the window: sharp, blurred, and what can be written directly on it at the top and at the foot. */
+    class Ground(val key: List<Any>, val clear: Small, val frost: Small, val top: Tone.Ink, val foot: Tone.Ink, val own: Boolean)
     private var ground: Ground? = null
 
-    private fun ground(context: Context, width: Int, height: Int): Ground {
+    private fun key(context: Context, width: Int, height: Int): List<Any> {
         val night = context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
-        val key = listOf(width, height, night, if (level(context) == Level.SOLID) 1 else 0)
-        ground?.takeIf { it.key == key }?.let { return it }
-        fun small(by: Int, blur: Int): Small {
+        val chosen = context.app.settings.background
+        return when {
+            level(context) == Level.SOLID -> listOf(width, height, night, "")
+            chosen == Background.PHOTO -> listOf(width, height, night, chosen.name, OwnPhoto.stamp(context))
+            else -> listOf(width, height, night, chosen.name)
+        }
+    }
+
+    fun ground(context: Context, width: Int, height: Int): Ground {
+        val now = ground
+        // This is asked for each piece of glass, and the size, the look and the background hardly ever change.
+        if (now != null && now === fresh && now.key[0] == width && now.key[1] == height) return now
+        val key = key(context, width, height)
+        return (now?.takeIf { it.key == key } ?: make(context, width, height, key)).also {
+            ground = it
+            fresh = it
+        }
+    }
+
+    private var fresh: Ground? = null
+
+    /** After a new look or a new background. The old picture is used again when nothing about it changed. */
+    fun stale() {
+        fresh = null
+    }
+
+    private fun make(context: Context, width: Int, height: Int, key: List<Any>): Ground {
+        fun small(by: Int, blur: Int, paint: (Canvas, Float, Float) -> Unit): Small {
             val bitmap = Bitmap.createBitmap((width / by).coerceAtLeast(2), (height / by).coerceAtLeast(2), Bitmap.Config.ARGB_8888)
-            if (key[3] == 1) bitmap.eraseColor(context.color(R.color.canvas)) else landscape(context, Canvas(bitmap), bitmap.width.toFloat(), bitmap.height.toFloat())
+            paint(Canvas(bitmap), bitmap.width.toFloat(), bitmap.height.toFloat())
             if (blur > 0) blur(bitmap, blur)
             return Small(bitmap, width.toFloat() / bitmap.width)
         }
-        return Ground(key, small(3, 1), small(16, 4)).also { ground = it }
+        val plain = Tone.Ink(context.color(R.color.words), 0f)
+        if (key[3] == "") {
+            val color = context.color(R.color.canvas)
+            return Ground(key, small(3, 0) { canvas, _, _ -> canvas.drawColor(color) }, small(16, 0) { canvas, _, _ -> canvas.drawColor(color) }, plain, plain, own = false)
+        }
+        val chosen = Background.valueOf(key[3] as String)
+        val dp = context.resources.displayMetrics.density
+        return own(context, chosen, width, height, 2, (TOP * dp).toInt(), (FOOT * dp).toInt(), key)
+            ?: Ground(key, small(3, 1) { canvas, w, h -> landscape(context, canvas, w, h) }, small(16, 4) { canvas, w, h -> landscape(context, canvas, w, h) }, plain, plain, own = false)
     }
+
+    /** Any background but the default, which is made as it always was. [top] and [foot] are how much of the edges is written on. */
+    private fun own(context: Context, what: Background, width: Int, height: Int, by: Int, top: Int, foot: Int, key: List<Any>): Ground? {
+        val photo = if (what == Background.PHOTO) OwnPhoto.get(context) ?: return null else null
+        if (what == Background.HILLS) return null
+        fun picture(wide: Int, high: Int): Bitmap = Bitmap.createBitmap(wide.coerceAtLeast(2), high.coerceAtLeast(2), Bitmap.Config.ARGB_8888).also {
+            val canvas = Canvas(it)
+            if (photo == null) return@also Art(context, canvas, it.width.toFloat(), it.height.toFloat()).draw(what)
+            OwnPhoto.draw(photo, canvas, it.width.toFloat(), it.height.toFloat())
+            // At night a bright photo would shine in one's eyes.
+            canvas.drawColor(context.color(R.color.dusk))
+        }
+        val clear = picture(width / by, height / by)
+        // The blurred one is made from this one, so a photo is gone through once at its full size.
+        val side = maxOf(width, height)
+        val frost = Pictures.scaled(clear, FROST.toFloat() / maxOf(side / by, FROST)).copy(Bitmap.Config.ARGB_8888, true)
+        blur(frost, 2)
+        val tone = Tone(context)
+        val dots = IntArray(frost.width * frost.height)
+        frost.getPixels(dots, 0, frost.width, 0, 0, frost.width, frost.height)
+        for (i in dots.indices) dots[i] = tone.ground(Tone.vivid(dots[i], 1.35f))
+        frost.setPixels(dots, 0, frost.width, 0, 0, frost.width, frost.height)
+        val above = veil(context, clear, top / by, true)
+        val below = veil(context, clear, foot / by, false)
+        return Ground(key, Small(clear, width.toFloat() / clear.width), Small(frost, width.toFloat() / frost.width), above, below, own = true)
+    }
+
+    /** Finds the ink for one edge of the background, and lays a veil under it where the ink alone isn't enough. */
+    private fun veil(context: Context, bitmap: Bitmap, size: Int, top: Boolean): Tone.Ink {
+        val w = bitmap.width
+        val band = size.coerceIn(1, bitmap.height)
+        val pixels = IntArray(w * band)
+        bitmap.getPixels(pixels, 0, w, 0, if (top) 0 else bitmap.height - band, w, band)
+        val some = IntArray(minOf(pixels.size, 4000)) { pixels[(it.toLong() * pixels.size / minOf(pixels.size, 4000)).toInt()] }
+        val theme = context.color(R.color.words)
+        val inks = listOf(context.color(R.color.ink_dark), context.color(R.color.ink_bright)).sortedBy { if (it == theme) 0 else 1 }
+        val ink = Tone.Ink.on(some, inks[0], inks[1])
+        if (ink.veil == 0f) return ink
+        val tint = context.color(if (ink.bright) R.color.ink_dark else R.color.ink_bright)
+        val full = (ink.veil * 255).toInt() shl 24 or (tint and 0xFFFFFF)
+        // It is even where the words are and then runs out over the same length again.
+        val end = 2f * band
+        val from = if (top) 0f else bitmap.height.toFloat()
+        val to = if (top) end else bitmap.height - end
+        val paint = Paint().apply { shader = LinearGradient(0f, from, 0f, to, intArrayOf(full, full, tint and 0xFFFFFF), floatArrayOf(0f, 0.5f, 1f), Shader.TileMode.CLAMP) }
+        Canvas(bitmap).drawRect(0f, minOf(from, to), w.toFloat(), maxOf(from, to), paint)
+        return ink
+    }
+
+    /** Gets a background ready on another thread, so choosing it doesn't hold up the screen. */
+    fun ready(context: Context, width: Int, height: Int): Ground = make(context, width, height, key(context, width, height))
+    fun take(made: Ground) {
+        ground = made
+        stale()
+    }
+
+    /** A background with a small pane on it, for the list to choose from. */
+    fun sample(context: Context, what: Background, width: Int, height: Int): Bitmap {
+        val dp = context.resources.displayMetrics.density
+        val made = own(context, what, width, height, 1, 1, 1, emptyList())
+        val out = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(out)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+        if (made != null) canvas.drawBitmap(made.clear.bitmap, 0f, 0f, paint) else landscape(context, canvas, width.toFloat(), height.toFloat())
+        val frost = made?.frost ?: Bitmap.createBitmap(width / 8 + 1, height / 8 + 1, Bitmap.Config.ARGB_8888).let {
+            landscape(context, Canvas(it), it.width.toFloat(), it.height.toFloat())
+            blur(it, 2)
+            Small(it, width.toFloat() / it.width)
+        }
+        paint.shader = frost.at(0f, 0f)
+        paint.colorFilter = PorterDuffColorFilter(context.color(if (made == null) R.color.pane else R.color.pane_clear), PorterDuff.Mode.SRC_ATOP)
+        val pane = RectF(5 * dp, height * 0.3f, width - 5 * dp, height - 12 * dp)
+        canvas.drawRoundRect(pane, 9 * dp, 9 * dp, paint)
+        canvas.save()
+        canvas.translate(pane.left, pane.top)
+        Rim(context).draw(canvas, pane.width(), pane.height(), 9 * dp)
+        canvas.restore()
+        paint.shader = null
+        paint.colorFilter = null
+        paint.color = context.color(R.color.quiet)
+        for (i in 0 until 3) {
+            val y = pane.top + (12 + 13 * i) * dp
+            canvas.drawCircle(pane.left + 10 * dp, y, 3 * dp, paint)
+            canvas.drawRoundRect(pane.left + 18 * dp, y - 1.5f * dp, pane.right - (10 + 6 * i) * dp, y + 1.5f * dp, 2 * dp, 2 * dp, paint)
+        }
+        return out
+    }
+
+    /** How much of the glass is poured over a pane. Over a background that someone chose it is clearer, so they see more of it. */
+    private fun pour(context: Context, ground: Ground, id: Int) = context.color(if (id == R.color.pane && ground.own) R.color.pane_clear else id)
+
+    /** What is written at the top and at the foot without glass, in dp: the clock and the app's name, and Android's three buttons. */
+    private const val TOP = 92
+    private const val FOOT = 52
+    /** The longer side of the blurred ground. */
+    private const val FROST = 150
 
     /** The iPhone app's sample background: a soft sky over hills. */
     private fun landscape(context: Context, canvas: Canvas, w: Float, h: Float) {
@@ -176,12 +306,13 @@ object Glass {
             val root = view.rootView
             if (root.width == 0 || root.height == 0) return canvas.drawColor(context.color(solid))
             view.getLocationInWindow(at)
-            paint.shader = ground(context, root.width, root.height).frost.at(at[0].toFloat(), at[1].toFloat())
-            paint.colorFilter = PorterDuffColorFilter(context.color(pour), PorterDuff.Mode.SRC_ATOP)
+            val ground = ground(context, root.width, root.height)
+            paint.shader = ground.frost.at(at[0].toFloat(), at[1].toFloat())
+            paint.colorFilter = PorterDuffColorFilter(pour(context, ground, pour), PorterDuff.Mode.SRC_ATOP)
             canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), paint)
         }
 
-        private var edges: Pair<List<Int>, List<Paint>>? = null
+        private var edges: Pair<List<Any>, List<Paint>>? = null
 
         /** Lets a list fade into the glass at its top and foot, so no half row looks out beside a bar. */
         fun edges(canvas: Canvas, w: Int, h: Int, size: Int, low: Int) {
@@ -189,7 +320,9 @@ object Glass {
             val root = view.rootView
             if (h < 3 * size || root.width == 0 || root.height == 0) return
             view.getLocationInWindow(at)
-            val key = listOf(at[0], at[1], w, h, root.width, root.height, low)
+            val ground = ground(context, root.width, root.height)
+            val small = ground.frost
+            val key = listOf(at[0], at[1], w, h, small, low)
             val paints = edges?.takeIf { it.first == key }?.second ?: listOf(true, false).map { top ->
                 val mask = LinearGradient(
                     0f, if (top) 0f else h.toFloat(), 0f, if (top) size.toFloat() else h - low.toFloat(),
@@ -201,9 +334,8 @@ object Glass {
                         colorFilter = PorterDuffColorFilter(context.color(solid), PorterDuff.Mode.SRC_IN)
                     } else {
                         // A shader of its own, because the one of the ground moves with each piece that is drawn from it.
-                        val small = ground(context, root.width, root.height).frost
                         shader = ComposeShader(Small(small.bitmap, small.scale).at(at[0].toFloat(), at[1].toFloat()), mask, PorterDuff.Mode.DST_IN)
-                        colorFilter = PorterDuffColorFilter(context.color(pour), PorterDuff.Mode.SRC_ATOP)
+                        colorFilter = PorterDuffColorFilter(pour(context, ground, pour), PorterDuff.Mode.SRC_ATOP)
                     }
                 }
             }.also { edges = key to it }
@@ -268,13 +400,25 @@ object Glass {
         val bitmap = Bitmap.createBitmap((screen.width / 12).coerceAtLeast(2), (screen.height / 12).coerceAtLeast(2), Bitmap.Config.ARGB_8888)
         try {
             PixelCopy.request(activity.window, bitmap, { result ->
-                if (result == PixelCopy.SUCCESS) blur(bitmap, 2)
+                if (result == PixelCopy.SUCCESS) {
+                    blur(bitmap, 2)
+                    if (ground?.own == true) readable(activity, bitmap)
+                }
                 done(if (result == PixelCopy.SUCCESS) Small(bitmap, screen.width.toFloat() / bitmap.width) else null)
             }, Handler(Looper.getMainLooper()))
         } catch (_: IllegalArgumentException) {
             // The screen isn't shown yet.
             done(null)
         }
+    }
+
+    /** Between the panes a dialog has the bare background behind it, which can be anything. */
+    private fun readable(context: Context, bitmap: Bitmap) {
+        val tone = Tone(context)
+        val dots = IntArray(bitmap.width * bitmap.height)
+        bitmap.getPixels(dots, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
+        for (i in dots.indices) dots[i] = tone.behindSheet(dots[i])
+        bitmap.setPixels(dots, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
     }
 
     /** The ground of a dialog, [space] smaller than its window. */
@@ -288,7 +432,9 @@ object Glass {
         private var part = 0f
 
         fun show(small: Small?) {
+            val first = picture == null
             picture = small ?: return
+            if (!first) return invalidateSelf()
             Motion.run(Motion.quick) {
                 part = it
                 invalidateSelf()

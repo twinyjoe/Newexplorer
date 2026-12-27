@@ -35,12 +35,7 @@ class Pace(private val activity: Activity) {
         if (!late.add(chip > room)) return
         activity.app.settings.slowGlass = true
         stop()
-        activity.window.decorView.let(::again)
-    }
-
-    private fun again(view: android.view.View) {
-        view.invalidate()
-        if (view is android.view.ViewGroup) for (i in 0 until view.childCount) again(view.getChildAt(i))
+        activity.window.decorView.redraw()
     }
 
     /** Says yes once a third of the last 180 pictures came too late, so one slow moment changes nothing. */

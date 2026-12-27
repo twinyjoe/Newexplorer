@@ -11,6 +11,8 @@ import android.os.Build
 import android.os.Bundle
 import android.view.Gravity
 import android.view.View
+import android.view.Window
+import android.view.WindowInsetsController
 import android.view.inputmethod.InputMethodManager
 import android.widget.FrameLayout
 import android.widget.LinearLayout
@@ -19,18 +21,49 @@ import android.widget.TextView
 import com.newexplorer.core.PairingLink
 
 /** A page of the app: the landscape from edge to edge, and on it a column that keeps clear of Android's own bars. */
-fun Activity.screen(build: LinearLayout.() -> Unit): View {
+fun Activity.screen(inked: (Glass.Ground) -> Unit = {}, build: LinearLayout.() -> Unit): View {
     // The older flags, because they work the same on every version this app runs on.
     @Suppress("DEPRECATION")
     window.decorView.systemUiVisibility = window.decorView.systemUiVisibility or View.SYSTEM_UI_FLAG_LAYOUT_STABLE or
         View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
-    return FrameLayout(this).apply {
+    Glass.stale()
+    return Page(this, inked).apply {
         background = Glass.Backdrop(context)
         addView(column(context) {
             fitsSystemWindows = true
             clipChildren = false
             build()
         })
+    }
+}
+
+/** The ground of a page. It tells what stands directly on the background which ink suits it there. */
+class Page(private val activity: Activity, private val inked: (Glass.Ground) -> Unit) : FrameLayout(activity) {
+    fun ink() {
+        if (width == 0 || height == 0) return
+        val ground = Glass.ground(context, width, height)
+        ink(activity.window, ground)
+        inked(ground)
+    }
+
+    /** Android's clock and buttons are dark on a bright ground. */
+    fun ink(window: Window, ground: Glass.Ground = Glass.ground(context, width, height)) {
+        @Suppress("DEPRECATION")
+        fun flag(on: Boolean, flag: Int) = window.decorView.run { systemUiVisibility = if (on) systemUiVisibility or flag else systemUiVisibility and flag.inv() }
+        @Suppress("DEPRECATION")
+        flag(!ground.top.bright, View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR)
+        @Suppress("DEPRECATION")
+        flag(!ground.foot.bright, View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR)
+        if (Build.VERSION.SDK_INT >= 30) window.insetsController?.setSystemBarsAppearance(
+            (if (ground.top.bright) 0 else WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS) or
+                (if (ground.foot.bright) 0 else WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS),
+            WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS,
+        )
+    }
+
+    override fun onSizeChanged(w: Int, h: Int, oldW: Int, oldH: Int) {
+        super.onSizeChanged(w, h, oldW, oldH)
+        ink()
     }
 }
 
@@ -104,6 +137,7 @@ class Tabs(context: Context, tap: (Int) -> Unit) : FrameLayout(context) {
 class MainActivity : Activity() {
     private val actions by lazy { Actions(this) }
     private lateinit var panes: Panes
+    private lateinit var name: TextView
     private lateinit var tabs: Tabs
     private lateinit var layoutButton: android.widget.ImageButton
     private lateinit var workBar: LinearLayout
@@ -124,7 +158,7 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         app.panes.forEach { it.hidden(app.settings.hidden) }
-        setContentView(screen {
+        setContentView(screen(::ink) {
             addView(topBar())
             views = app.panes.map { PaneView(context, it, actions) }
             panes = Panes(context, views[0], views[1])
@@ -154,13 +188,20 @@ class MainActivity : Activity() {
         else actions.connections.found(app.panes[app.active], code)
     }
 
+    /** The name of the app stands on the background itself. */
+    private fun ink(ground: Glass.Ground) {
+        name.setTextColor(ground.top.color)
+        name.compoundDrawables[0]?.setTint(ground.top.color)
+    }
+
     private fun topBar() = row(this) {
         setPadding(context.dp(14), context.dp(4), context.dp(6), context.dp(4))
         clipToPadding = false
-        addView(label(context, getString(R.string.app_name), 20f, bold = true).apply {
+        name = label(context, getString(R.string.app_name), 20f, bold = true).apply {
             setCompoundDrawables(context.icon(R.drawable.ic_panes, color = R.color.words, size = 22), null, null, null)
             compoundDrawablePadding = context.dp(10)
-        }, box(0, weight = 1f))
+        }
+        addView(name, box(0, weight = 1f))
         addView(GlassBar(context, corner = 22).apply { buttons() }, box(LinearLayout.LayoutParams.WRAP_CONTENT, context.dp(44)))
     }
 
@@ -299,6 +340,7 @@ class MainActivity : Activity() {
 
     override fun onDestroy() {
         question?.dismiss()
+        actions.backgrounds.close()
         views.forEach { it.keep() }
         if (isFinishing) app.panes.forEach { it.view = null }
         super.onDestroy()
@@ -319,6 +361,7 @@ class MainActivity : Activity() {
         if (code == ScanActivity.REQUEST && result == RESULT_OK) data?.getStringExtra(ScanActivity.CODE)?.let { text ->
             PairingLink.parse(text)?.let { actions.connections.found(app.panes[app.active], it) }
         }
+        if (code == Backgrounds.REQUEST && result == RESULT_OK) data?.data?.let(actions.backgrounds::take)
     }
 
     @Deprecated("Android's older way back, which works on every version this app runs on")

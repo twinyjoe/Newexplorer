@@ -12,6 +12,7 @@
 33	android/graphics/(RuntimeShader.*|RenderEffect\.createRuntimeShaderEffect.*)	Only Bend uses them, and Lens asks for the version first.
 30	android/os/(Environment\.isExternalStorageManager|storage/StorageVolume\.getDirectory).*	Places asks for the version first.
 29	android/net/ssl/SSLSockets.*	OkHttp asks for the version first.
+30	android/view/(Window\.getInsetsController.*|WindowInsetsController.*)	Page.ink asks for the version first.
 29	javax/net/ssl/(SSLParameters\.setApplicationProtocols|SSLSocket\.getApplicationProtocol).*	OkHttp uses them only from Android 10 on.
 99	org/(conscrypt|openjsse|bouncycastle/jsse)/.*	Other TLS libraries. OkHttp uses one only if an app brings it.
 99	com/github/luben/zstd/.*|org/brotli/.*	Commons Compress reads these formats only with a library that isn't here. ArchiveBackend never asks for them.

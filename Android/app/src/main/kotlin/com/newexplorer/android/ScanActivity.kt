@@ -65,10 +65,16 @@ class ScanActivity : Activity() {
             gravity = Gravity.CENTER
             setPadding(dp(20), dp(16), dp(20), dp(16))
         }
-        setContentView(screen {
+        val close = iconButton(this, R.drawable.ic_close, "Close") { finish() }
+        val title = label(this, "Scan the code of your PC", 18f, bold = true)
+        setContentView(screen({ ground ->
+            title.setTextColor(ground.top.color)
+            if (ground.own) close.drawable.setTint(ground.top.color)
+            words.setTextColor(ground.foot.color)
+        }) {
             addView(row(context) {
-                addView(iconButton(context, R.drawable.ic_close, "Close") { finish() })
-                addView(label(context, "Scan the code of your PC", 18f, bold = true))
+                addView(close)
+                addView(title)
             })
             addView(FrameLayout(context).apply { addView(preview) }, box(height = 0, weight = 1f))
             addView(words)

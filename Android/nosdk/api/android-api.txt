@@ -32,6 +32,7 @@
 26 android/app/Activity.<init>()V
 26 android/app/Activity.attachBaseContext(Landroid/content/Context;)V
 26 android/app/Activity.checkSelfPermission(Ljava/lang/String;)I
+26 android/app/Activity.findViewById(I)Landroid/view/View;
 26 android/app/Activity.finish()V
 26 android/app/Activity.getIntent()Landroid/content/Intent;
 26 android/app/Activity.getResources()Landroid/content/res/Resources;
@@ -123,6 +124,7 @@
 26 android/app/Service.stopSelf(I)V
 26 android/app/UiModeManager
 31 ! android/app/UiModeManager.setApplicationNightMode(I)V
+26 android/content/ActivityNotFoundException
 26 android/content/BroadcastReceiver
 26 android/content/BroadcastReceiver.<init>()V
 26 android/content/ClipData
@@ -134,6 +136,7 @@
 26 android/content/ContentProvider
 26 android/content/ContentProvider.<init>()V
 26 android/content/ContentResolver
+26 android/content/ContentResolver.openInputStream(Landroid/net/Uri;)Ljava/io/InputStream;
 26 android/content/ContentResolver.query(Landroid/net/Uri;[Ljava/lang/String;Ljava/lang/String;[Ljava/lang/String;Ljava/lang/String;)Landroid/database/Cursor;
 26 android/content/ContentUris
 26 android/content/ContentUris.withAppendedId(Landroid/net/Uri;J)Landroid/net/Uri;
@@ -142,6 +145,7 @@
 26 android/content/Context.checkSelfPermission(Ljava/lang/String;)I
 26 android/content/Context.createConfigurationContext(Landroid/content/res/Configuration;)Landroid/content/Context;
 26 android/content/Context.getApplicationContext()Landroid/content/Context;
+26 android/content/Context.getCacheDir()Ljava/io/File;
 26 android/content/Context.getColor(I)I
 26 android/content/Context.getContentResolver()Landroid/content/ContentResolver;
 26 android/content/Context.getDrawable(I)Landroid/graphics/drawable/Drawable;
@@ -161,10 +165,12 @@
 26 android/content/Intent.<init>(Landroid/content/Context;Ljava/lang/Class;)V
 26 android/content/Intent.<init>(Ljava/lang/String;)V
 26 android/content/Intent.<init>(Ljava/lang/String;Landroid/net/Uri;)V
+26 android/content/Intent.addCategory(Ljava/lang/String;)Landroid/content/Intent;
 26 android/content/Intent.addFlags(I)Landroid/content/Intent;
 26 android/content/Intent.createChooser(Landroid/content/Intent;Ljava/lang/CharSequence;)Landroid/content/Intent;
 26 android/content/Intent.getAction()Ljava/lang/String;
 26 android/content/Intent.getBooleanExtra(Ljava/lang/String;Z)Z
+26 android/content/Intent.getData()Landroid/net/Uri;
 26 android/content/Intent.getDataString()Ljava/lang/String;
 26 android/content/Intent.getStringExtra(Ljava/lang/String;)Ljava/lang/String;
 26 android/content/Intent.putExtra(Ljava/lang/String;Landroid/os/Parcelable;)Landroid/content/Intent;
@@ -205,6 +211,11 @@
 26 android/content/res/Resources
 26 android/content/res/Resources.getConfiguration()Landroid/content/res/Configuration;
 26 android/content/res/Resources.getDisplayMetrics()Landroid/util/DisplayMetrics;
+26 android/content/res/Resources.obtainTypedArray(I)Landroid/content/res/TypedArray;
+26 android/content/res/TypedArray
+26 android/content/res/TypedArray.getColor(II)I
+26 android/content/res/TypedArray.length()I
+26 android/content/res/TypedArray.recycle()V
 26 android/database/Cursor
 26 android/database/Cursor.getInt(I)I
 26 android/database/Cursor.getLong(I)J
@@ -219,6 +230,7 @@
 26 android/graphics/Bitmap$Config
 26 android/graphics/Bitmap$Config.ARGB_8888:Landroid/graphics/Bitmap$Config;
 26 android/graphics/Bitmap.compress(Landroid/graphics/Bitmap$CompressFormat;ILjava/io/OutputStream;)Z
+26 android/graphics/Bitmap.copy(Landroid/graphics/Bitmap$Config;Z)Landroid/graphics/Bitmap;
 26 android/graphics/Bitmap.createBitmap(IILandroid/graphics/Bitmap$Config;)Landroid/graphics/Bitmap;
 26 android/graphics/Bitmap.createBitmap(Landroid/graphics/Bitmap;IIIILandroid/graphics/Matrix;Z)Landroid/graphics/Bitmap;
 26 android/graphics/Bitmap.createScaledBitmap(Landroid/graphics/Bitmap;IIZ)Landroid/graphics/Bitmap;
@@ -237,15 +249,19 @@
 26 android/graphics/BitmapFactory$Options.outHeight:I
 26 android/graphics/BitmapFactory$Options.outWidth:I
 26 android/graphics/BitmapFactory.decodeByteArray([BII)Landroid/graphics/Bitmap;
+26 android/graphics/BitmapFactory.decodeFile(Ljava/lang/String;)Landroid/graphics/Bitmap;
 26 android/graphics/BitmapFactory.decodeFile(Ljava/lang/String;Landroid/graphics/BitmapFactory$Options;)Landroid/graphics/Bitmap;
 26 android/graphics/BitmapShader
 26 android/graphics/BitmapShader.<init>(Landroid/graphics/Bitmap;Landroid/graphics/Shader$TileMode;Landroid/graphics/Shader$TileMode;)V
 26 android/graphics/BitmapShader.setLocalMatrix(Landroid/graphics/Matrix;)V
 26 android/graphics/Canvas
 26 android/graphics/Canvas.<init>(Landroid/graphics/Bitmap;)V
+26 android/graphics/Canvas.clipPath(Landroid/graphics/Path;)Z
 26 android/graphics/Canvas.concat(Landroid/graphics/Matrix;)V
 26 android/graphics/Canvas.drawBitmap(Landroid/graphics/Bitmap;FFLandroid/graphics/Paint;)V
+26 android/graphics/Canvas.drawBitmap(Landroid/graphics/Bitmap;Landroid/graphics/Matrix;Landroid/graphics/Paint;)V
 26 android/graphics/Canvas.drawBitmap(Landroid/graphics/Bitmap;Landroid/graphics/Rect;Landroid/graphics/RectF;Landroid/graphics/Paint;)V
+26 android/graphics/Canvas.drawCircle(FFFLandroid/graphics/Paint;)V
 26 android/graphics/Canvas.drawColor(I)V
 26 android/graphics/Canvas.drawLines([FLandroid/graphics/Paint;)V
 26 android/graphics/Canvas.drawOval(FFFFLandroid/graphics/Paint;)V
@@ -263,6 +279,11 @@
 26 android/graphics/Canvas.scale(FF)V
 26 android/graphics/Canvas.scale(FFFF)V
 26 android/graphics/Canvas.translate(FF)V
+26 android/graphics/Color
+26 android/graphics/Color.blue(I)I
+26 android/graphics/Color.green(I)I
+26 android/graphics/Color.red(I)I
+26 android/graphics/Color.rgb(III)I
 26 android/graphics/ColorFilter
 26 android/graphics/ComposeShader
 26 android/graphics/ComposeShader.<init>(Landroid/graphics/Shader;Landroid/graphics/Shader;Landroid/graphics/PorterDuff$Mode;)V
@@ -276,6 +297,7 @@
 28 ! android/graphics/ImageDecoder.decodeDrawable(Landroid/graphics/ImageDecoder$Source;Landroid/graphics/ImageDecoder$OnHeaderDecodedListener;)Landroid/graphics/drawable/Drawable;
 28 ! android/graphics/ImageDecoder.setTargetSampleSize(I)V
 26 android/graphics/LinearGradient
+26 android/graphics/LinearGradient.<init>(FFFFIILandroid/graphics/Shader$TileMode;)V
 26 android/graphics/LinearGradient.<init>(FFFF[I[FLandroid/graphics/Shader$TileMode;)V
 26 android/graphics/Matrix
 26 android/graphics/Matrix$ScaleToFit
@@ -305,9 +327,12 @@
 26 android/graphics/Paint$FontMetrics
 26 android/graphics/Paint$FontMetrics.ascent:F
 26 android/graphics/Paint$Style
+26 android/graphics/Paint$Style.FILL:Landroid/graphics/Paint$Style;
 26 android/graphics/Paint$Style.STROKE:Landroid/graphics/Paint$Style;
+26 android/graphics/Paint.<init>()V
 26 android/graphics/Paint.<init>(I)V
 26 android/graphics/Paint.getAlpha()I
+26 android/graphics/Paint.getShader()Landroid/graphics/Shader;
 26 android/graphics/Paint.setAlpha(I)V
 26 android/graphics/Paint.setColor(I)V
 26 android/graphics/Paint.setColorFilter(Landroid/graphics/ColorFilter;)Landroid/graphics/ColorFilter;
@@ -320,6 +345,7 @@
 26 android/graphics/Path
 26 android/graphics/Path.<init>()V
 26 android/graphics/Path.close()V
+26 android/graphics/Path.cubicTo(FFFFFF)V
 26 android/graphics/Path.lineTo(FF)V
 26 android/graphics/Path.moveTo(FF)V
 26 android/graphics/PorterDuff$Mode
@@ -330,6 +356,7 @@
 26 android/graphics/PorterDuffColorFilter.<init>(ILandroid/graphics/PorterDuff$Mode;)V
 26 android/graphics/RadialGradient
 26 android/graphics/RadialGradient.<init>(FFFIILandroid/graphics/Shader$TileMode;)V
+26 android/graphics/RadialGradient.<init>(FFF[I[FLandroid/graphics/Shader$TileMode;)V
 29 ! android/graphics/RecordingCanvas
 29 ! android/graphics/RecordingCanvas.drawRenderNode(Landroid/graphics/RenderNode;)V
 29 ! android/graphics/RecordingCanvas.scale(FF)V
@@ -387,6 +414,10 @@
 28 ! android/graphics/drawable/AnimatedImageDrawable
 28 ! android/graphics/drawable/AnimatedImageDrawable.start()V
 28 ! android/graphics/drawable/AnimatedImageDrawable.stop()V
+26 android/graphics/drawable/BitmapDrawable
+26 android/graphics/drawable/BitmapDrawable.<init>(Landroid/content/res/Resources;Landroid/graphics/Bitmap;)V
+26 android/graphics/drawable/BitmapDrawable.setAlpha(I)V
+26 android/graphics/drawable/BitmapDrawable.setBounds(IIII)V
 26 android/graphics/drawable/Drawable
 26 android/graphics/drawable/Drawable.<init>()V
 26 android/graphics/drawable/Drawable.draw(Landroid/graphics/Canvas;)V
@@ -624,6 +655,7 @@
 26 android/text/TextPaint.getFontSpacing()F
 26 android/text/TextPaint.measureText(Ljava/lang/String;)F
 26 android/text/TextPaint.setColor(I)V
+26 android/text/TextPaint.setTextAlign(Landroid/graphics/Paint$Align;)V
 26 android/text/TextPaint.setTextSize(F)V
 26 android/text/TextPaint.setTypeface(Landroid/graphics/Typeface;)Landroid/graphics/Typeface;
 26 android/text/TextUtils
@@ -762,6 +794,7 @@
 26 android/view/View.getLocationOnScreen([I)V
 26 android/view/View.getMeasuredHeight()I
 26 android/view/View.getMeasuredWidth()I
+26 android/view/View.getOverlay()Landroid/view/ViewOverlay;
 26 android/view/View.getPaddingLeft()I
 26 android/view/View.getPaddingRight()I
 26 android/view/View.getParent()Landroid/view/ViewParent;
@@ -778,23 +811,29 @@
 26 android/view/View.isAttachedToWindow()Z
 26 android/view/View.isEnabled()Z
 26 android/view/View.isLaidOut()Z
+26 android/view/View.isSelected()Z
 26 android/view/View.layout(IIII)V
 26 android/view/View.measure(II)V
 26 android/view/View.onConfigurationChanged(Landroid/content/res/Configuration;)V
 26 android/view/View.onDetachedFromWindow()V
 26 android/view/View.onInitializeAccessibilityNodeInfo(Landroid/view/accessibility/AccessibilityNodeInfo;)V
+26 android/view/View.post(Ljava/lang/Runnable;)Z
 26 android/view/View.postOnAnimation(Ljava/lang/Runnable;)V
 26 android/view/View.setAlpha(F)V
 26 android/view/View.setBackground(Landroid/graphics/drawable/Drawable;)V
 26 android/view/View.setBackgroundColor(I)V
+26 android/view/View.setContentDescription(Ljava/lang/CharSequence;)V
 26 android/view/View.setElevation(F)V
 26 android/view/View.setEnabled(Z)V
+26 android/view/View.setFocusable(Z)V
 26 android/view/View.setLayoutParams(Landroid/view/ViewGroup$LayoutParams;)V
 26 android/view/View.setMeasuredDimension(II)V
+26 android/view/View.setOnClickListener(Landroid/view/View$OnClickListener;)V
 28 ! android/view/View.setOutlineAmbientShadowColor(I)V
 28 ! android/view/View.setOutlineSpotShadowColor(I)V
 26 android/view/View.setScaleX(F)V
 26 android/view/View.setScaleY(F)V
+26 android/view/View.setSelected(Z)V
 26 android/view/View.setStateListAnimator(Landroid/animation/StateListAnimator;)V
 26 android/view/View.setSystemUiVisibility(I)V
 26 android/view/View.setTag(ILjava/lang/Object;)V
@@ -827,6 +866,9 @@
 26 android/view/ViewGroup.setPadding(IIII)V
 26 android/view/ViewOutlineProvider
 26 android/view/ViewOutlineProvider.<init>()V
+26 android/view/ViewOverlay
+26 android/view/ViewOverlay.add(Landroid/graphics/drawable/Drawable;)V
+26 android/view/ViewOverlay.remove(Landroid/graphics/drawable/Drawable;)V
 26 android/view/ViewParent
 26 android/view/ViewParent.requestDisallowInterceptTouchEvent(Z)V
 26 android/view/ViewPropertyAnimator
@@ -846,8 +888,10 @@
 26 android/view/Window
 26 android/view/Window$OnFrameMetricsAvailableListener
 26 android/view/Window.addOnFrameMetricsAvailableListener(Landroid/view/Window$OnFrameMetricsAvailableListener;Landroid/os/Handler;)V
+26 android/view/Window.clearFlags(I)V
 26 android/view/Window.getAttributes()Landroid/view/WindowManager$LayoutParams;
 26 android/view/Window.getDecorView()Landroid/view/View;
+30 ! android/view/Window.getInsetsController()Landroid/view/WindowInsetsController;
 26 android/view/Window.removeOnFrameMetricsAvailableListener(Landroid/view/Window$OnFrameMetricsAvailableListener;)V
 26 android/view/Window.setAttributes(Landroid/view/WindowManager$LayoutParams;)V
 26 android/view/Window.setBackgroundDrawable(Landroid/graphics/drawable/Drawable;)V
@@ -856,6 +900,8 @@
 26 android/view/Window.setLayout(II)V
 26 android/view/Window.setSoftInputMode(I)V
 26 android/view/Window.setWindowAnimations(I)V
+30 ! android/view/WindowInsetsController
+30 ! android/view/WindowInsetsController.setSystemBarsAppearance(II)V
 26 android/view/WindowManager
 26 android/view/WindowManager$LayoutParams
 26 android/view/WindowManager$LayoutParams.preferredDisplayModeId:I
@@ -863,6 +909,7 @@
 26 android/view/accessibility/AccessibilityNodeInfo
 26 android/view/accessibility/AccessibilityNodeInfo.setCheckable(Z)V
 26 android/view/accessibility/AccessibilityNodeInfo.setChecked(Z)V
+26 android/view/accessibility/AccessibilityNodeInfo.setClassName(Ljava/lang/CharSequence;)V
 26 android/view/accessibility/AccessibilityNodeInfo.setContentDescription(Ljava/lang/CharSequence;)V
 26 android/view/animation/DecelerateInterpolator
 26 android/view/animation/DecelerateInterpolator.<init>()V
@@ -959,6 +1006,7 @@
 26 android/widget/FrameLayout.onAttachedToWindow()V
 26 android/widget/FrameLayout.onDescendantInvalidated(Landroid/view/View;Landroid/view/View;)V
 26 android/widget/FrameLayout.onDetachedFromWindow()V
+26 android/widget/FrameLayout.onSizeChanged(IIII)V
 26 android/widget/FrameLayout.post(Ljava/lang/Runnable;)Z
 26 android/widget/FrameLayout.removeAllViews()V
 26 android/widget/FrameLayout.removeView(Landroid/view/View;)V
@@ -984,6 +1032,7 @@
 26 android/widget/ImageButton
 26 android/widget/ImageButton.<init>(Landroid/content/Context;)V
 26 android/widget/ImageButton.getContentDescription()Ljava/lang/CharSequence;
+26 android/widget/ImageButton.getDrawable()Landroid/graphics/drawable/Drawable;
 26 android/widget/ImageButton.setBackground(Landroid/graphics/drawable/Drawable;)V
 26 android/widget/ImageButton.setContentDescription(Ljava/lang/CharSequence;)V
 26 android/widget/ImageButton.setImageDrawable(Landroid/graphics/drawable/Drawable;)V
@@ -1124,6 +1173,7 @@
 26 android/widget/TextView
 26 android/widget/TextView$OnEditorActionListener
 26 android/widget/TextView.<init>(Landroid/content/Context;)V
+26 android/widget/TextView.getCompoundDrawables()[Landroid/graphics/drawable/Drawable;
 26 android/widget/TextView.getContext()Landroid/content/Context;
 26 android/widget/TextView.getHeight()I
 26 android/widget/TextView.getLayout()Landroid/text/Layout;
@@ -5084,6 +5134,7 @@
 26 java/util/Queue.size()I
 26 java/util/Random
 26 java/util/Random.<init>()V
+26 java/util/Random.<init>(J)V
 26 java/util/Random.nextBoolean()Z
 26 java/util/Random.nextBytes([B)V
 26 java/util/Random.nextDouble()D
