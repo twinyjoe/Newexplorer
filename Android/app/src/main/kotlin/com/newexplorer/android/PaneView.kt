@@ -63,6 +63,8 @@ class PaneView(context: Context, val pane: Pane, private val host: Actions) : Bo
     private val send = wordButton(context, R.drawable.ic_send, "Send") { host.send(pane) }
     private val delete = iconButton(context, R.drawable.ic_delete, "Delete", R.color.danger) { host.delete(pane) }
     private val paste = wordButton(context, R.drawable.ic_paste, "Paste here") { host.paste(pane) }
+    private val restore = wordButton(context, R.drawable.ic_restore, "Put back") { host.cleaning.putBack(pane.chosen()) }
+    private val empty = wordButton(context, R.drawable.ic_delete, "Empty trash", R.color.danger) { host.cleaning.empty(pane) }
     private var typing = false
 
     private val pages = listOf(Page(), Page())
@@ -115,6 +117,18 @@ class PaneView(context: Context, val pane: Pane, private val host: Actions) : Bo
         }
     private val homely get() = alone && pane.location.isHome
 
+    /** The pages of places that are no list. Each is made when someone opens it. */
+    private val overviews = HashMap<Paged, Overview>()
+    private val paged get() = (pane.location.backend as? Paged)?.takeIf { pane.location.path == "/" }
+
+    private fun overview(place: Paged): Overview = overviews.getOrPut(place) {
+        place.page(context, pane, host).apply {
+            visibility = View.INVISIBLE
+            setPadding(0, context.dp(BAR + 2 * GAP), 0, context.dp(2 * GAP))
+            stage.addView(this, stage.indexOfChild(note))
+        }
+    }
+
     /** On the home page: every file of the phone, ready for the first letter. */
     private fun searchAll() {
         host.activate(pane)
@@ -144,7 +158,10 @@ class PaneView(context: Context, val pane: Pane, private val host: Actions) : Bo
     private fun seek() = seek.apply {
         setPadding(context.dp(4), 0, context.dp(4), 0)
         visibility = View.INVISIBLE
-        addView(iconButton(context, R.drawable.ic_menu, "Places for pane ${pane.label}") { host.placesMenu(pane) })
+        addView(iconButton(context, R.drawable.ic_menu, "Menu") {
+            host.activate(pane)
+            host.menu.open()
+        })
         addView(TextView(context).apply {
             text = "Search your files"
             textSize = 16f
@@ -231,10 +248,10 @@ class PaneView(context: Context, val pane: Pane, private val host: Actions) : Bo
             isHorizontalFadingEdgeEnabled = true
             setFadingEdgeLength(context.dp(14))
             // On a phone of 360 dp all three words and Paste have room side by side.
-            for (button in listOf(copy, cut, send, paste)) button.setPadding(context.dp(8), 0, context.dp(8), 0)
-            addView(row(context) { for (button in listOf(copy, cut, send, delete)) addView(button) })
+            for (button in listOf(copy, cut, send, paste, restore, empty)) button.setPadding(context.dp(8), 0, context.dp(8), 0)
+            addView(row(context) { for (button in listOf(restore, copy, cut, send, delete)) addView(button) })
         }, box(0, context.dp(44), 1f))
-        addView(paste, box(LayoutParams.WRAP_CONTENT, context.dp(44)))
+        for (button in listOf(paste, empty)) addView(button, box(LayoutParams.WRAP_CONTENT, context.dp(44)))
     }
 
     // MARK: Showing the pane
@@ -302,10 +319,14 @@ class PaneView(context: Context, val pane: Pane, private val host: Actions) : Bo
     /** The bars of the pane. Only what changed is touched, because each touch costs a layout. */
     private fun bars(how: Move?) {
         val at = pane.location
+        val listed = !at.isHome && paged == null
         if (headShown != at) {
             headShown = at
             val placeIcon = when {
                 at.isHome -> R.drawable.ic_panes
+                at.backend is Bin -> R.drawable.ic_delete
+                at.backend is Tidy -> R.drawable.ic_clean
+                at.backend is StoragePlace -> R.drawable.ic_storage
                 at.backend is PhotosBackend -> R.drawable.ic_photos
                 at.backend is Library -> R.drawable.ic_layers
                 at.backend is com.newexplorer.core.ArchiveBackend -> R.drawable.ic_archive
@@ -315,16 +336,16 @@ class PaneView(context: Context, val pane: Pane, private val host: Actions) : Bo
             }
             place.setCompoundDrawables(context.icon(placeIcon, size = 20), null, context.icon(R.drawable.ic_down, size = 14), null)
             address(how)
-            appear(searchBar, !at.isHome, how != null)
-            appear(foot, !at.isHome, how != null)
+            appear(searchBar, listed, how != null)
+            appear(foot, listed, how != null)
             appear(pill, homely, how != null)
             face(homely, how != null)
             // On the way home the search is still in sight for a moment, so it stays as it is.
-            if (!at.isHome) subfolders.visibility = if (at.backend is Found) View.GONE else View.VISIBLE
+            if (listed) subfolders.visibility = if (at.backend is Found) View.GONE else View.VISIBLE
         }
         back.on(pane.canGoBack)
         up.on(pane.canGoUp)
-        select.on(!at.isHome)
+        select.on(listed)
         val says = if (pane.selecting) "Done selecting" else "Select"
         if (select.contentDescription != says) {
             select.setImageDrawable(context.icon(if (pane.selecting) R.drawable.ic_checked else R.drawable.ic_select))
@@ -340,11 +361,17 @@ class PaneView(context: Context, val pane: Pane, private val host: Actions) : Bo
         copy.on(some)
         cut.on(some && writable)
         send.on(some)
-        pop(delete, some && writable)
+        // In the trash things only go back or go for good.
+        val trash = at.backend is Bin
+        for (button in listOf(copy, cut, send)) button.visibility = if (trash) View.GONE else View.VISIBLE
+        for (button in listOf(restore, empty)) button.visibility = if (trash) View.VISIBLE else View.GONE
+        restore.on(some)
+        empty.on(pane.rows.isNotEmpty())
+        pop(delete, some && (writable || trash || at.backend is Tidy))
         val shelf = app.shelf
         paste.on(shelf != null && writable)
         // With nothing to paste its room goes to Delete.
-        paste.visibility = if (some && shelf == null) View.GONE else View.VISIBLE
+        paste.visibility = if (trash || some && shelf == null) View.GONE else View.VISIBLE
         val words = if (shelf == null) "Paste here" else "Paste ${shelf.items.size}"
         if (paste.text.toString() != words) {
             paste.text = words
@@ -447,11 +474,11 @@ class PaneView(context: Context, val pane: Pane, private val host: Actions) : Bo
 
     private fun note() {
         val words = when {
-            pane.location.isHome || !pane.arrived -> null
+            pane.location.isHome || !pane.arrived || paged != null && pane.problem == null -> null
             pane.problem != null -> pane.problem
             pane.loading != null || pane.rows.isNotEmpty() -> null
             pane.search.isNotBlank() -> "Nothing found for “${pane.search}”."
-            else -> "This folder is empty."
+            else -> (pane.location.backend as? Found)?.nothing(pane.location.path) ?: "This folder is empty."
         }
         if (words == null) {
             note.visibility = View.GONE
@@ -479,6 +506,7 @@ class PaneView(context: Context, val pane: Pane, private val host: Actions) : Bo
         val entry = page.items.getOrNull(index) ?: return
         when {
             pane.selecting -> pane.toggle(entry)
+            entry.isFolder && pane.location.backend is Bin -> host.itemMenu(pane, entry)
             entry.isFolder -> pane.open(Location(pane.location.backend, entry.path))
             else -> host.openFile(pane, entry)
         }
@@ -529,9 +557,9 @@ class PaneView(context: Context, val pane: Pane, private val host: Actions) : Bo
         var items: List<Entry> = emptyList()
         var home: List<Choice> = emptyList()
 
-        /** What shows this page: its list, or the home page. */
-        val face: View get() = if (homey) homePage else list
-        private var homey = false
+        /** What shows this page: its list, the home page, or the page of a place that is no list. */
+        val face: View get() = board ?: list
+        private var board: View? = null
         private var dates = Dates(context)
         private var moving = false
 
@@ -556,14 +584,18 @@ class PaneView(context: Context, val pane: Pane, private val host: Actions) : Bo
         fun fill(back: Boolean) {
             at = pane.location
             items = pane.rows
-            val was = homey
-            homey = homely
-            if (was && !homey && front === this) homePage.visibility = View.INVISIBLE
-            if (homey) {
+            val was = board
+            val over = paged?.let(::overview)
+            board = if (homely) homePage else over
+            if (was != null && was !== board && front === this) was.visibility = View.INVISIBLE
+            board?.let { page ->
                 home = emptyList()
                 list.visibility = View.INVISIBLE
-                homePage.fill()
-                homePage.visibility = View.VISIBLE
+                if (over == null) homePage.fill() else {
+                    over.fill()
+                    if (!back) over.scrollTo(0, 0)
+                }
+                page.visibility = View.VISIBLE
                 stage.low = 34
                 notifyDataSetChanged()
                 return
@@ -591,7 +623,7 @@ class PaneView(context: Context, val pane: Pane, private val host: Actions) : Bo
 
         /** The same folder with other rows, or the same rows with other ticks. */
         fun update() {
-            if (homey) return homePage.fill()
+            if (board != null) return (board as? Overview)?.fill() ?: homePage.fill()
             if (pane.location.isHome) {
                 home = host.home(pane)
                 notifyDataSetChanged()
@@ -646,8 +678,11 @@ class PaneView(context: Context, val pane: Pane, private val host: Actions) : Bo
                 return row
             }
             val entry = items[index]
-            val folder = if (at?.backend is Library) app.library.file(entry.path)?.parentFile?.name else Paths.parent(entry.path).takeIf { it != at?.path }?.removePrefix(at?.path.orEmpty())?.trim('/')?.takeIf { it.isNotEmpty() }
-            val detail = RowView.detail(entry, dates, folder)
+            val folder = when (val place = at?.backend) {
+                is Library, is Tidy -> (place as Found).file(entry.path)?.parentFile?.name
+                else -> Paths.parent(entry.path).takeIf { it != at?.path }?.removePrefix(at?.path.orEmpty())?.trim('/')?.takeIf { it.isNotEmpty() }
+            }
+            val detail = (at?.backend as? Bin)?.detail(entry, dates) ?: RowView.detail(entry, dates, folder)
             row.picking = pick
             row.tick(entry.path in pane.selected, move = false)
             row.fill(entry.path, entry.name, detail, Icons.get(context, kindIcon(entry), if (entry.isFolder) R.color.folder else R.color.quiet, 26), entry.isFolder) {

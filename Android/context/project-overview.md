@@ -25,6 +25,7 @@ NewExplorer is a file manager with two panes for iPhone, with a companion app fo
 - Two panes, or one at a time with tabs. Side by side when the phone is turned.
 - Copy, cut, paste, send, rename, rename many, new folder, delete.
 - Search with subfolders, seven ways to sort, hidden files.
+- A trash for files of this phone, and what fills the phone and can go.
 - Duplicate files, folder comparison, checksum, size of a folder.
 - Compress to ZIP, extract, share, open with another app.
 

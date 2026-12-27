@@ -1,9 +1,11 @@
 package com.newexplorer.android
 
+import android.app.usage.StorageStatsManager
 import android.content.Context
 import android.net.Uri
 import android.os.Environment
 import android.os.StatFs
+import android.os.storage.StorageManager
 import android.provider.MediaStore
 import com.newexplorer.core.Backend
 import com.newexplorer.core.Entry
@@ -21,6 +23,8 @@ abstract class Found : Backend {
     /** The name of a folder of [list], for the address. */
     abstract fun folderName(path: String): String
     abstract fun file(path: String): File?
+    /** What a list says that has nothing in it. */
+    open fun nothing(path: String) = "This folder is empty."
 
     override fun stat(path: String): Entry? {
         val file = file(path) ?: return null
@@ -39,6 +43,9 @@ abstract class Found : Backend {
     override fun delete(path: String, meter: Meter) = no()
 }
 
+/** How many files, and how much they take. */
+data class Heaped(val files: Int, val bytes: Long)
+
 /** All files of the phone by what they are, the newest first. Android keeps the list, so nothing is searched for. */
 class Library(private val context: Context, private val places: Places) : Found() {
     override val title = "Library"
@@ -53,10 +60,19 @@ class Library(private val context: Context, private val places: Places) : Found(
         ARCHIVES("Archives", R.drawable.ic_archive),
     }
 
-    /** What the home page says about the phone. */
-    class Summary(val sizes: Map<Group, Long>, val downloads: Long, val free: Long, val all: Long, val recent: List<Source>)
+    /**
+     * What the home page and the pages of the menu say about the phone. [sizes] has every drive, [inside] only what is on the phone
+     * itself, [all] is what files can take, and [total] the size that the phone was sold with.
+     */
+    class Summary(
+        val sizes: Map<Group, Long>, val downloads: Long, val free: Long, val all: Long, val recent: List<Source>,
+        val inside: Map<Group, Long>, val total: Long, val heaps: Map<Heap, Heaped>, val tidy: Long,
+    ) {
+        /** What nobody listed: apps, Android, and files of other kinds. */
+        fun rest(trash: Long) = (total - free - inside.values.sum() - trash).coerceAtLeast(0)
+    }
 
-    private class Item(val id: Long, val file: File, val size: Long, val modified: Long)
+    class Item(val id: Long, val file: File, val size: Long, val modified: Long)
 
     val index: Uri = MediaStore.Files.getContentUri("external")
     @Volatile private var known: Map<String, File> = emptyMap()
@@ -105,9 +121,26 @@ class Library(private val context: Context, private val places: Places) : Found(
         var downloads = 0L
         val root = Environment.getExternalStorageDirectory().path
         val recent = ArrayList<Source>()
+        val inside = LongArray(sizes.size)
+        val files = IntArray(Heap.values().size)
+        val bytes = LongArray(files.size)
+        var tidy = 0L
+        val now = System.currentTimeMillis()
         each { item ->
             sizes[Group.ALL.ordinal] += item.size
-            group(item.file.name)?.let { sizes[it.ordinal] += item.size }
+            group(item.file.name)?.let {
+                sizes[it.ordinal] += item.size
+                if (item.file.path.startsWith("$root/")) inside[it.ordinal] += item.size
+            }
+            var listed = false
+            for (heap in Heap.values()) {
+                // The index can still have a file that is gone.
+                if (!heap.holds(item, "$root/Download/", now) || !listed && !item.file.isFile) continue
+                listed = true
+                files[heap.ordinal]++
+                bytes[heap.ordinal] += item.size
+            }
+            if (listed) tidy += item.size
             if (item.file.path.startsWith("$root/Download/")) downloads += item.size
             if (recent.size < RECENT && item.size > 0 && item.file.path.startsWith("$root/") && item.file.isFile) {
                 recent += Source(places.phone, Entry(item.file.name, item.file.path.removePrefix(root), false, item.size, item.modified))
@@ -115,7 +148,25 @@ class Library(private val context: Context, private val places: Places) : Found(
             true
         }
         val room = runCatching { StatFs(root) }.getOrNull()
-        return Summary(Group.values().associateWith { sizes[it.ordinal] }, downloads, room?.availableBytes ?: 0, room?.totalBytes ?: 0, recent)
+        val all = room?.totalBytes ?: 0
+        val sold = runCatching { context.getSystemService(StorageStatsManager::class.java).getTotalBytes(StorageManager.UUID_DEFAULT) }.getOrDefault(0)
+        return Summary(
+            Group.values().associateWith { sizes[it.ordinal] }, downloads, room?.availableBytes ?: 0, all, recent,
+            Group.values().associateWith { inside[it.ordinal] }, maxOf(sold, all), Heap.values().associateWith { Heaped(files[it.ordinal], bytes[it.ordinal]) }, tidy,
+        )
+    }
+
+    /** The files of one heap, the newest first. */
+    @Suppress("DEPRECATION")
+    fun heap(heap: Heap): List<Item> {
+        val downloads = Environment.getExternalStorageDirectory().path + "/Download/"
+        val now = System.currentTimeMillis()
+        val found = ArrayList<Item>()
+        each { item ->
+            if (heap.holds(item, downloads, now) && item.file.isFile) found += item
+            true
+        }
+        return found
     }
 
     companion object {

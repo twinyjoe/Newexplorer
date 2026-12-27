@@ -43,6 +43,9 @@ class Places(private val context: Context) {
         }
     }
 
+    /** Where files can be deleted into a trash: the phone, its drives, and the app's own folder. */
+    fun volumes(): List<LocalBackend> = if (allowed) listOf(phone, appFiles) + drives() else listOf(appFiles)
+
     fun list(): List<Place> = buildList {
         if (allowed) {
             add(Place(R.drawable.ic_phone, phone))

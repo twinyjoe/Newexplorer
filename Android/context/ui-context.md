@@ -21,6 +21,9 @@ The values are in `app/src/main/res/values/colors.xml` and `values-night/colors.
 | Name of the app, clock and buttons on a chosen background | `ink_dark`, `ink_bright` | `#111418`, `#F2F3F5` | the same, whichever suits |
 | What dims a photo | `dusk` | nothing | black at 30 % |
 | The six backgrounds | arrays `bloom`, `lagoon`, … | | |
+| Images, videos, audio, documents, archives, trash, the rest | `kind_…` | blue, orange, green, yellow, pink, violet, gray | the same hues for dark |
+| Empty part of the bar of the storage | `gauge` | black at 14 % | white at 19 % |
+| What dims the page behind the menu | `dim` | black at 32 % | black at 40 % |
 | Page ground of the plain look | `canvas` | `#EDF2FA` | `#1A1A1A` |
 | Pane of the plain look | `panel` | `#FFFFFF` | `#262626` |
 | Bar of the plain look | `bar` | `#F6F9FD` | `#202226` |
@@ -34,6 +37,8 @@ The values are in `app/src/main/res/values/colors.xml` and `values-night/colors.
 | Folders | `folder` | `#0A84C6` | `#58B6EA` |
 
 Words have at least 4.5 to 1 on every piece of glass, over every part of the landscape. `MotionTest` works it out, so a new color has to pass there. Over a chosen background or a photo `Tone` sees to it, see [unit 20](specs/20-backgrounds.md).
+
+The `kind_…` colors are only for that bar and the icons that explain it. Each has its name beside it, and their order never changes, because neighbors were chosen to be told apart by color-blind people too.
 
 There is no color for success. It is said in words.
 
@@ -63,6 +68,8 @@ There is no color for success. It is said in words.
 - Rows are 56 dp high, and everything that takes a tap is at least 40 dp, 44 where there is room.
 - A long press on a row opens its menu. A tap opens the file, or ticks it while selecting.
 - A viewer: name and tools on top, the file, then previous, position and next.
+- The menu of the home page comes in from the side, over the dimmed page, and follows a finger. See [unit 22](specs/22-side-menu.md).
+- Deleting on this phone asks first and goes to the trash. **Delete for good** is the red third choice, and asks again.
 - Something that can't be undone is asked with a red button, and the question says what is lost.
 
 ## Motion

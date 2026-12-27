@@ -12,6 +12,7 @@ import com.newexplorer.core.LocalBackend
 import com.newexplorer.core.Meter
 import com.newexplorer.core.SftpBackend
 import com.newexplorer.core.Source
+import com.newexplorer.core.Trash
 import java.io.File
 import java.util.concurrent.CancellationException
 import java.util.concurrent.ExecutorService
@@ -40,9 +41,20 @@ open class App : Application() {
     val cable by lazy { UsbCable(this) }
     val thumbnails by lazy { Thumbnails(this) }
     val library by lazy { Library(this, places) }
+    val trash by lazy { Trash { places.volumes() } }
+    val bin by lazy { Bin(this) }
+    val tidy by lazy { Tidy(this) }
+    val storage by lazy { StoragePlace(this) }
 
-    /** What the home page said last, so it says it at once the next time. */
-    var summary: Library.Summary? = null
+    /** What the home page and the menu said last, so they say it at once the next time. */
+    @Volatile var summary: Library.Summary? = null
+    @Volatile var trashed: Trashed? = null
+
+    /** Looks at the whole phone again. Never on the main thread. */
+    fun count() {
+        summary = library.summary()
+        trashed = bin.weigh()
+    }
 
     /** Both panes live here, so turning the phone or a new look keeps their folders. */
     val panes = listOf(Pane("A"), Pane("B"))

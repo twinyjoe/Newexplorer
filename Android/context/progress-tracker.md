@@ -4,11 +4,11 @@ Last change: 27 December 2026.
 
 ## Current phase
 
-Version 0.1.88 has the home page of [unit 21](specs/21-home-page.md) and the backgrounds of [unit 20](specs/20-backgrounds.md) on top of the glass look and motion of [unit 19](specs/19-glass-and-motion.md). It ran on Android 13 in a virtual computer, but not on a phone yet. Version 0.1.84 works on the maintainer's phone, which has Android 13, over Wi-Fi and the USB cable. They got 0.1.86 on 27 December 2026 and liked it, but didn't say how it runs.
+Version 0.1.89 has the side menu, storage, clean up and the trash of [unit 22](specs/22-side-menu.md), the home page of [unit 21](specs/21-home-page.md) and the backgrounds of [unit 20](specs/20-backgrounds.md) on top of the glass look and motion of [unit 19](specs/19-glass-and-motion.md). It ran on Android 13 in a virtual computer, but not on a phone yet. Version 0.1.84 works on the maintainer's phone, which has Android 13, over Wi-Fi and the USB cable. They got 0.1.86 on 27 December 2026 and liked it, but didn't say how it runs.
 
 ## Current goal
 
-0.1.88 on the real phone: is it smooth, and does the live glass stay on?
+0.1.89 on the real phone: is it smooth, and does the live glass stay on?
 
 ## Completed
 
@@ -21,8 +21,17 @@ Version 0.1.88 has the home page of [unit 21](specs/21-home-page.md) and the bac
 - Unit 19, [glass and motion](specs/19-glass-and-motion.md), version 0.1.86.
 - Unit 20, [backgrounds](specs/20-backgrounds.md), version 0.1.87.
 - Unit 21, [home page](specs/21-home-page.md), version 0.1.88.
+- Unit 22, [side menu, storage, clean up and trash](specs/22-side-menu.md), version 0.1.89. **Delete** on this phone now goes to the trash.
 
 ### What was run
+
+| Version 0.1.89 | Result |
+| --- | --- |
+| The finished APK on Android 13 (`nosdk/phone`) | Installed over 0.1.88. The menu in light and dark, over Aurora and Ribbons, plain, with text at 130 %, turned, and without access to files. It opened with its icon and with a finger. Storage, Clean up and its lists. No crash. |
+| The trash there, on Android's own storage | A video of 260 MB and a ZIP went there at once and left Android's index. The ZIP was put back, with its date, and was in the index again. Duplicates were found and moved, and the oldest stayed. Emptying asked first. What is in the trash is no picture or video for Android, so galleries don't show it. |
+| Work of the processor for one frame there, the graphics included | Opening the menu 10.0 s, opening a folder 11.1 s. One try each, and only the ratio means something. |
+| `:core:test` and `:apk:engineTest`, 140 tests | Passed, 46 of them skipped for want of Companion. 15 are new, for the trash. |
+| `:apk:test`, 81 tests | Passed, without real drawing, 6 skipped for want of Companion. 15 are new. |
 
 | Version 0.1.88 | Result |
 | --- | --- |
@@ -65,7 +74,9 @@ Version 0.1.88 has the home page of [unit 21](specs/21-home-page.md) and the bac
 
 ### What was not run
 
-- Versions 0.1.86 to 0.1.88 on a phone: how smooth it is there, what the glass costs the graphics chip, and whether `Pace` judges it right.
+- The trash on a real memory card or USB drive, on a phone that is full to the last byte, and on Android 8 to 12. The tests use folders in place of drives.
+- Looking for duplicates on a phone with tens of thousands of files: how long it takes.
+- Versions 0.1.86 to 0.1.89 on a phone: how smooth it is there, what the glass costs the graphics chip, and whether `Pace` judges it right.
 - The home page on a phone with tens of thousands of files: how long the first count takes there. The page shows without waiting for it.
 - Previews of videos on the home page, a memory card as a place, and a real PC opened from it.
 - `:apk:test` with real drawing, and so its pictures. It needs `nativeruntime-dist-compat`, and Maven Central sent no more of that file to this computer that day. The tests ran in Robolectric's older mode. The pictures came from Android 13 itself.
@@ -116,6 +127,8 @@ Then unit 07. To check by hand, best on Android 8 and on 14 or later:
 - **The PC gets a phone only when it is turned on for that PC.** The iPhone app starts the link to a trusted PC by itself. Phones that were paired with 0.1.82 agreed only to the other direction, so here someone has to say yes.
 - **Accessory mode for the cable.** Unit 10 compares it with USB tethering and adb.
 - **Glass without a library.** Blur and shaders are Android's own from 12 and 13 on. What moves is drawn by `ListView` and one view for each row, because that needs no layout while scrolling.
+- **A trash of our own and not Android's.** Android 11 has one for media, but it deletes after 30 days by itself, takes no folders, and Android 8 to 10 have none.
+- **No emptying by itself.** Nothing goes without a yes. The menu says how much the trash holds.
 - **No PIN.** The iPhone app has one for PCs that aren't paired. Here only a paired PC gets in, with the key of its pairing.
 
 ## Session notes

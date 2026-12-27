@@ -21,7 +21,7 @@ import android.widget.TextView
 import com.newexplorer.core.PairingLink
 
 /** A page of the app: the landscape from edge to edge, and on it a column that keeps clear of Android's own bars. */
-fun Activity.screen(inked: (Glass.Ground) -> Unit = {}, build: LinearLayout.() -> Unit): View {
+fun Activity.screen(inked: (Glass.Ground) -> Unit = {}, build: LinearLayout.() -> Unit): Page {
     // The older flags, because they work the same on every version this app runs on.
     @Suppress("DEPRECATION")
     window.decorView.systemUiVisibility = window.decorView.systemUiVisibility or View.SYSTEM_UI_FLAG_LAYOUT_STABLE or
@@ -152,13 +152,15 @@ class MainActivity : Activity() {
     private var hadAccess = false
     private var ticking = false
     private val pace = Pace(this)
+    lateinit var menu: SideMenu
+        private set
 
     override fun attachBaseContext(base: Context) = super.attachBaseContext(Settings.looked(base))
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         app.panes.forEach { it.hidden(app.settings.hidden) }
-        setContentView(screen(::ink) {
+        val page = screen(::ink) {
             addView(topBar())
             views = app.panes.map { PaneView(context, it, actions) }
             panes = Panes(context, views[0], views[1])
@@ -169,7 +171,10 @@ class MainActivity : Activity() {
                 arrange()
             }
             addView(tabs, box().apply { setMargins(dp(6), 0, dp(6), dp(6)) })
-        })
+        }
+        menu = SideMenu(this, actions)
+        page.addView(menu)
+        setContentView(page)
         arrange(move = false)
         hadAccess = app.places.allowed
         if (savedInstanceState == null) take(intent)
@@ -372,6 +377,7 @@ class MainActivity : Activity() {
     @Deprecated("Android's older way back, which works on every version this app runs on")
     @Suppress("DEPRECATION")
     override fun onBackPressed() {
+        if (menu.isOpen) return menu.close()
         if (!app.panes[app.active].goBack()) super.onBackPressed()
     }
 

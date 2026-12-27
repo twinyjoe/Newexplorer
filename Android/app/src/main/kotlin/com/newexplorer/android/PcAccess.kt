@@ -52,6 +52,9 @@ class PcAccess(private val app: App) {
         }
     }
 
+    /** The name of a PC that can open this phone at this moment. */
+    val reached: String? get() = running.values.firstOrNull { it.link.state == PhoneLink.State.Ready }?.server?.name
+
     /** For the PC on the cable. */
     fun standing(server: Server) = when {
         app.servers.all.none { it.id == server.id && it.opens } -> "off"

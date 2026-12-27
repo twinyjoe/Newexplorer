@@ -4,6 +4,8 @@
 26	java/lang/invoke/MethodHandle\.invokeExact.*	On every phone since Android 8. The typings show it with other arguments.
 26	sun/misc/Unsafe.*	Android has it, though not as a public class. Guava falls back to plain Java without it.
 29	android/app/Service\.startForeground\(ILandroid/app/Notification;I\)V	WorkService asks for the version first.
+29	android/(graphics/Insets.*|view/WindowInsets\.getSystemGestureInsets.*)	Pull in SideMenu.kt asks for the version first.
+28	android/widget/ScrollView\.setAccessibilityPaneTitle.*	SideMenu asks for the version first.
 31	android/app/UiModeManager\.setApplicationNightMode\(I\)V	Settings asks for the version first.
 28	android/graphics/(ImageDecoder|drawable/AnimatedImageDrawable).*	ViewerActivity asks for the version first.
 28	android/view/View\.setOutline(Spot|Ambient)ShadowColor\(I\)V	Glass.shadow asks for the version first.

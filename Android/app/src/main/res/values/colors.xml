@@ -67,4 +67,15 @@
     <array name="petals">
         <item>#EAF1FF</item><item>#FFE3EC</item><item>#C0FF7AA8</item><item>#C0FFA45C</item><item>#C0FFD75E</item><item>#C06FD6A8</item><item>#C05AB4FF</item><item>#C0A98BFF</item>
     </array>
+
+    <!-- What fills the phone, by kind, the empty part of that bar, and what dims the page behind the menu. Each kind has its name beside it. -->
+    <color name="kind_images">#257DE0</color>
+    <color name="kind_videos">#F47230</color>
+    <color name="kind_audio">#00B894</color>
+    <color name="kind_documents">#F2A600</color>
+    <color name="kind_archives">#EE7FAC</color>
+    <color name="kind_trash">#6A4CE2</color>
+    <color name="kind_rest">#A3ABB8</color>
+    <color name="gauge">#24000000</color>
+    <color name="dim">#52000000</color>
 </resources>

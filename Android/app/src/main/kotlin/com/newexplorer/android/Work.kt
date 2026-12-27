@@ -17,10 +17,13 @@ import com.newexplorer.core.Choice as Reply
 import com.newexplorer.core.Clash
 import com.newexplorer.core.LocalBackend
 import com.newexplorer.core.Meter
+import com.newexplorer.core.NoSpace
 import com.newexplorer.core.Source
 import com.newexplorer.core.Tools
 import com.newexplorer.core.Transfer
 import com.newexplorer.core.TransferStopped
+import com.newexplorer.core.Trash
+import java.io.File
 import java.util.concurrent.CancellationException
 import java.util.concurrent.CompletableFuture
 
@@ -91,6 +94,9 @@ class Work(private val app: App) {
                 "Cancelled. Nothing was left half-done."
             } catch (_: TransferStopped) {
                 "Stopped."
+            } catch (e: NoSpace) {
+                val held = runCatching { app.trash.size() }.getOrDefault(0)
+                words(e) + if (held > 0) " The trash holds ${Bytes.size(held)}, which it gives back when you empty it." else ""
             } catch (e: Throwable) {
                 words(e)
             }
@@ -154,6 +160,49 @@ class Work(private val app: App) {
         }
         app.places.changed(items.mapNotNull { (it.backend as? LocalBackend)?.file(it.entry.path) })
         "Deleted ${count(items.size, "item")}."
+    }
+
+    /** Goes through [items] and tells Android afterwards which files changed, also when it was stopped halfway. */
+    private fun <T> each(items: List<T>, name: (T) -> String, operation: Operation, body: (T) -> File?) {
+        val changed = ArrayList<File>()
+        try {
+            items.forEachIndexed { index, item ->
+                operation.meter.check()
+                operation.detail = if (items.size > 1) "${index + 1} of ${items.size} · ${name(item)}" else name(item)
+                body(item)?.let(changed::add)
+            }
+        } finally {
+            app.places.changed(changed)
+        }
+    }
+
+    private fun <T> named(items: List<T>, name: (T) -> String) = if (items.size == 1) "“${name(items[0])}”" else count(items.size, "item")
+
+    fun trash(files: List<File>): Boolean = start("Moving ${count(files.size, "item")} to the trash") { operation ->
+        each(files, File::getName, operation) {
+            app.trash.put(it)
+            it
+        }
+        "Moved ${named(files, File::getName)} to the trash."
+    }
+
+    fun restore(items: List<Trash.Item>): Boolean = start("Putting back ${count(items.size, "item")}") { operation ->
+        var beside = 0
+        each(items, { it.entry.name }, operation) { item ->
+            val path = app.trash.restore(item, app.journal, operation.meter)
+            if (item.from != null && path != item.from) beside++
+            item.drive.file(path)
+        }
+        val back = "Put back ${named(items) { it.entry.name }}" + if (items.size == 1) " in ${items[0].home}." else "."
+        back + if (beside > 0) " ${if (items.size == 1) "It" else "$beside"} got a new name, because the old one is taken." else ""
+    }
+
+    fun erase(items: List<Trash.Item>): Boolean = start("Deleting ${count(items.size, "item")}") { operation ->
+        each(items, { it.entry.name }, operation) {
+            app.trash.destroy(it, operation.meter)
+            null
+        }
+        "Deleted ${named(items) { it.entry.name }} for good."
     }
 
     private fun place(backend: Backend, folder: String) = if (folder == "/") backend.title else folder.substringAfterLast('/')

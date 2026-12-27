@@ -19,9 +19,11 @@
 - `core/`: everything that touches a file or a server. It knows nothing of Android.
 - `core/…/Model.kt`: `Backend`, the one interface every place implements.
 - `core/…/Transfer.kt`: the only code that copies, moves or replaces.
+- `core/…/Trash.kt`: what was deleted on this phone. It moves an item by a new name on its own drive, and back through `Transfer`.
 - `core/…/PhoneServer.kt`: answers the requests of a paired PC for this phone's files and photos. `PhoneLink.kt`: the connections that the phone leaves at the PC for them.
 - `app/…/PcAccess.kt`: which PCs may open this phone, and the service that keeps it reachable.
 - `app/…/Pane.kt`: what a pane shows. `PaneView.kt` only draws it. `HomePage.kt`: what it shows with nothing open when it fills the screen. `Library.kt`: the files of the whole phone by kind, from Android's index.
+- `app/…/SideMenu.kt`: the menu of the home page. `Overview.kt`: pages of a pane that are no list, **Storage** and **Clean up**. `Tidy.kt`, `Bin.kt`: those places and the trash, as a pane opens them. `Cleaning.kt`: deleting, the trash, duplicates. `Help.kt`: short answers.
 - `app/…/Glass.kt`, `Motion.kt`, `Pace.kt`: the look of the glass, the springs, and the watch over both. `Background.kt`, `Backgrounds.kt`, `Tone.kt`: the backgrounds, the list to choose one, and reading on them. `RowView.kt` draws a row, `Leaf.kt` turns the pages of the viewer, `Panes.kt` holds the two panes.
 - `app/…/Actions.kt`: what buttons and menus do. `Connections.kt`: PCs and servers.
 - `app/…/Work.kt`: one long operation at a time, its questions, and the service that keeps Android from ending it.
@@ -36,6 +38,7 @@
 - `files/operations.journal`: each step of a running transfer, so the next start can finish or undo it.
 - `files/Documents`: the place **App files**.
 - `files/background.jpg`: the person's own photo behind the glass.
+- `.NX-trash` at the top of the phone's storage, of each card and drive, and of `files/Documents`: one folder for each deleted item, and beside it a note of where it was. See [unit 22](specs/22-side-menu.md).
 - Preferences `settings`: look, background, plain look, whether live glass was too slow, hidden files, tabs, this phone's ID.
 - Preferences `servers`: saved PCs and servers, encrypted with a key in the Android Keystore.
 - `cache/opened`: files from servers and archives that were opened. Emptied at every start.
@@ -66,3 +69,5 @@
 11. The APK names nothing that Android 8 lacks, unless the code asks for it only where it exists.
 12. A PC reaches only the places that are shared with it, and never leaves them by a path or a link. Turning it off ends what runs.
 13. A PC replaces or deletes only the version of an item that it was shown.
+14. An item goes to the trash and back only by a new name on its own drive, never by a copy. When that fails it is still where it was.
+15. The app deletes nothing from the trash without a yes, and never lets something from it replace a file.

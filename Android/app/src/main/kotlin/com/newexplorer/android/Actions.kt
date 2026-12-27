@@ -6,7 +6,6 @@ import android.content.Intent
 import android.net.Uri
 import android.view.View
 import android.view.ViewGroup
-import android.widget.CheckBox
 import android.widget.TextView
 import com.newexplorer.core.Answer
 import com.newexplorer.core.ArchiveBackend
@@ -32,9 +31,11 @@ class Actions(val screen: MainActivity) {
     private val app = screen.app
     val connections = Connections(screen, this)
     val backgrounds = Backgrounds(screen)
+    val cleaning = Cleaning(screen, this)
 
     fun activate(pane: Pane) = screen.activate(pane)
     fun moved() = screen.moved()
+    val menu get() = screen.menu
     fun hideKeyboard(view: View) = screen.hideKeyboard(view)
 
     private fun other(pane: Pane) = app.panes.first { it !== pane }
@@ -53,10 +54,11 @@ class Actions(val screen: MainActivity) {
             add(Choice(server.kind.icon, server.title, server.kind.title, hold = { connections.menu(pane, server) }) { connections.open(pane, server) })
         }
         add(Choice(R.drawable.ic_add, "Add a PC or server") { connections.add(pane) })
+        add(Choice(R.drawable.ic_delete, "Trash") { cleaning.trash(pane) })
     }
 
-    /** The places of the home page. Downloads is among its categories. */
-    fun places(pane: Pane): List<Choice> = home(pane).filter { it.icon != R.drawable.ic_folder && it.title != "Allow access to your files" }
+    /** The places of the home page. Downloads is among its categories, and the trash in the menu. */
+    fun places(pane: Pane): List<Choice> = home(pane).filter { it.icon != R.drawable.ic_folder && it.icon != R.drawable.ic_delete && it.title != "Allow access to your files" }
 
     fun library(pane: Pane, group: Library.Group) {
         activate(pane)
@@ -100,6 +102,8 @@ class Actions(val screen: MainActivity) {
         val at = pane.location
         val backend = at.backend
         if (backend == null) return choices(screen, null, home(pane))
+        if (backend is Bin) return choices(screen, null, cleaning.menu(pane))
+        if (backend is Paged && at.path == "/") return choices(screen, null, listOf(Choice(R.drawable.ic_refresh, "Refresh") { pane.load() }))
         val chosen = pane.chosen()
         choices(screen, null, listOfNotNull(
             Choice(R.drawable.ic_checked, if (pane.selected.size == pane.rows.size && pane.rows.isNotEmpty()) "Select nothing" else "Select all") { pane.selectAll() },
@@ -109,7 +113,7 @@ class Actions(val screen: MainActivity) {
             Choice(R.drawable.ic_panes, "Open this folder in pane ${other(pane).label}") { other(pane).open(at) },
         ) + (if (chosen.isEmpty()) emptyList() else listOf(null) + many(pane, chosen)) + listOfNotNull(
             null,
-            Choice(R.drawable.ic_copy, "Find duplicate files") { duplicates(backend, at.path, at.title()) },
+            Choice(R.drawable.ic_copy, "Find duplicate files") { cleaning.duplicates(backend, at.path, at.title()) },
             if (other(pane).location.isHome) null else Choice(R.drawable.ic_panes, "Compare with pane ${other(pane).label}") { compare(pane, other(pane)) },
         ))
     }
@@ -125,7 +129,8 @@ class Actions(val screen: MainActivity) {
     }
 
     fun itemMenu(pane: Pane, entry: Entry) {
-        menu(pane, Source(pane.location.backend ?: return, entry), inPane = true)
+        val backend = pane.location.backend ?: return
+        if (backend is Bin) cleaning.itemMenu(pane, entry) else menu(pane, Source(backend, entry), inPane = true)
     }
 
     private fun menu(pane: Pane, item: Source, inPane: Boolean) {
@@ -145,7 +150,7 @@ class Actions(val screen: MainActivity) {
             Choice(R.drawable.ic_archive, "Compress to ZIP") { compress(pane, listOf(item)) },
             if (entry.isFolder) null else Choice(R.drawable.ic_share, "Share") { share(listOf(item)) },
             Choice(R.drawable.ic_text, "Info") { info(item) },
-            if (writable) Choice(R.drawable.ic_delete, "Delete", danger = true) { delete(listOf(item)) } else null,
+            if (writable || backend is Tidy) Choice(R.drawable.ic_delete, "Delete", danger = true) { cleaning.delete(listOf(item)) } else null,
         ))
     }
 
@@ -277,15 +282,7 @@ class Actions(val screen: MainActivity) {
         if (app.work.copy(items, to, target.location.path, move = false)) pane.selectMode(false)
     }
 
-    fun delete(pane: Pane) = delete(pane.chosen())
-
-    private fun delete(items: List<Source>) {
-        if (items.isEmpty()) return
-        val what = if (items.size == 1) "“${items[0].entry.name}”" else count(items.size, "item")
-        val folders = items.count { it.entry.isFolder }
-        val more = if (folders == 0) "" else " with everything inside"
-        confirm(screen, "Delete $what?", "This removes ${if (items.size == 1) "it" else "them"}$more for good. There is no recycle bin.", "Delete") { app.work.delete(items) }
-    }
+    fun delete(pane: Pane) = cleaning.delete(pane.chosen())
 
     fun ask(question: Work.Question): AlertDialog {
         val clash = question.clash
@@ -488,52 +485,7 @@ class Actions(val screen: MainActivity) {
         }
     }
 
-    // MARK: Duplicates and comparing
-
-    private fun duplicates(backend: Backend, path: String, title: String) =
-        waiting("Looking for duplicates in “$title”", { Tools.duplicates(backend, path, it) }) { report ->
-            if (report.groups.isEmpty()) return@waiting tell(screen, "No duplicates", "No two files in “$title” have the same content.")
-            val chosen = HashMap<Tools.Duplicates, MutableSet<String>>()
-            lateinit var shown: AlertDialog
-            fun update() {
-                val files = chosen.values.sumOf { it.size }
-                val bytes = chosen.entries.sumOf { (group, paths) -> paths.size * (group.files.first().size ?: 0) }
-                shown.getButton(AlertDialog.BUTTON_POSITIVE).apply {
-                    isEnabled = files > 0 && backend.writable
-                    text = if (files == 0) "Delete" else "Delete $files (${Bytes.size(bytes)})"
-                }
-            }
-            val view = page(screen) {
-                addView(label(context, "Same content, whatever the name. At least one copy of each stays.", 14f, R.color.quiet))
-                if (report.skipped > 0) addView(label(context, "${count(report.skipped, "item")} couldn’t be read.", 14f, R.color.quiet))
-                for (group in report.groups.take(200)) {
-                    addView(label(context, "${count(group.files.size, "copy", "copies")} of ${Bytes.size(group.files.first().size ?: 0)}", bold = true).apply { setPadding(0, context.dp(14), 0, 0) })
-                    val boxes = ArrayList<CheckBox>()
-                    for (file in group.files) boxes += check(context, file.path, false) { on ->
-                        val paths = chosen.getOrPut(group) { HashSet() }
-                        if (on) paths += file.path else paths -= file.path
-                        // The last one that isn't ticked can't be.
-                        boxes.forEach { box -> box.isEnabled = box.isChecked || paths.size < group.files.size - 1 }
-                        update()
-                    }.also { addView(it) }
-                }
-            }
-            shown = dialog(screen, "Duplicate files", null, view) {
-                setPositiveButton("Delete") { _, _ ->
-                    val picked = chosen.filter { it.value.isNotEmpty() }
-                    confirm(screen, "Delete ${count(picked.values.sumOf { it.size }, "duplicate")}?", "This removes them for good. Files that changed since the search are kept.", "Delete") {
-                        app.work.start("Deleting duplicates") { operation ->
-                            val gone = picked.flatMap { (group, paths) -> Tools.deleteDuplicates(backend, group, paths, operation.meter) }
-                            if (backend is LocalBackend) app.places.changed(gone.map(backend::file))
-                            val kept = picked.values.sumOf { it.size } - gone.size
-                            "Deleted ${count(gone.size, "duplicate")}." + if (kept > 0) " Kept $kept that changed." else ""
-                        }
-                    }
-                }
-                setNegativeButton("Close", null)
-            }
-            update()
-        }
+    // MARK: Comparing
 
     private fun compare(left: Pane, right: Pane) {
         val a = left.location

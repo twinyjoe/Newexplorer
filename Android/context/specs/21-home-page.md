@@ -15,7 +15,7 @@ The maintainer asked on 27 December 2026 for a more attractive app, with a pictu
 | Part | What it does |
 | --- | --- |
 | Search your files | Opens All files with the keyboard ready. It looks at names in every folder of the phone |
-| Menu button in it | The places, as in the menu of a pane |
+| Menu button in it | The [menu](22-side-menu.md). In 0.1.88 it opened the places |
 | Recents | The 12 newest files, with a picture, or an icon where there is none. A tap opens one, and a swipe there goes on to the next. The dots or a long press have the menu of the file, with **Show in its folder** |
 | See all | All files, the newest first |
 | Categories | Downloads opens the folder. Images, Videos, Audio, Documents and Archives list what is on the phone, wherever it lies. Each card says how much that is |

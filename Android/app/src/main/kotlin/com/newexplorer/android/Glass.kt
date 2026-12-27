@@ -402,7 +402,7 @@ object Glass {
             PixelCopy.request(activity.window, bitmap, { result ->
                 if (result == PixelCopy.SUCCESS) {
                     blur(bitmap, 2)
-                    if (ground?.own == true) readable(activity, bitmap)
+                    readable(activity, bitmap)
                 }
                 done(if (result == PixelCopy.SUCCESS) Small(bitmap, screen.width.toFloat() / bitmap.width) else null)
             }, Handler(Looper.getMainLooper()))
@@ -412,7 +412,7 @@ object Glass {
         }
     }
 
-    /** Between the panes a dialog has the bare background behind it, which can be anything. */
+    /** A dialog can have anything behind it: the bare background between the panes, or a dark picture on the home page. */
     private fun readable(context: Context, bitmap: Bitmap) {
         val tone = Tone(context)
         val dots = IntArray(bitmap.width * bitmap.height)

@@ -263,14 +263,18 @@ class ScreensTest {
         screen.openFiles()
         screen.tap("Project", long = true)
         screen.tap("Delete")
-        screen.waitFor("for good")
+        screen.waitFor("to the trash?")
         screen.picture("07-delete-question")
         screen.tap("Cancel")
         assertTrue(File(folder, "Project/plan.txt").exists())
         screen.tap("Project", long = true)
         screen.tap("Delete")
+        screen.tap("Delete for good")
+        screen.waitFor("This removes it with everything inside for good.")
+        assertTrue(File(folder, "Project/plan.txt").exists())
         screen.tap("Delete")
         screen.until("the deletion") { app.work.running == null && !File(folder, "Project").exists() }
+        assertEquals(0, app.trash.items().size)
     }
 
     @Test fun makesRenamesCompressesAndOpensAnArchive() {

@@ -47,6 +47,7 @@ class HomePage(context: Context, private val pane: Pane, private val host: Actio
     private var room: Card? = null
     private var job: Job? = null
     private var again = false
+    private val pull = Pull(this, { x, y -> y + scrollY < recentRow.top || y + scrollY > recentRow.bottom || !recentRow.canScrollHorizontally(if (x > 0) -1 else 1) }) { host.menu }
 
     init {
         isVerticalScrollBarEnabled = false
@@ -106,7 +107,7 @@ class HomePage(context: Context, private val pane: Pane, private val host: Actio
         // Views that stay the same stay, so a page that comes back doesn't build itself again.
         if (places.childCount != all.size || all.indices.any { (places.getChildAt(it) as Card).stands(all[it]) == false }) {
             places.removeAllViews()
-            for (place in all) places.addView(Card(context, place.icon, place.title, place.hold, place.tap).apply { say(place.detail) })
+            for (place in all) places.addView(Card(context, place.icon, place.title, place.hold, tap = place.tap).apply { say(place.detail) })
         } else all.forEachIndexed { index, place -> (places.getChildAt(index) as Card).renew(place) }
         room = (0 until places.childCount).map { places.getChildAt(it) as Card }.firstOrNull { it.icon == R.drawable.ic_phone }
         app.summary?.let(::show)
@@ -170,13 +171,11 @@ class HomePage(context: Context, private val pane: Pane, private val host: Actio
 
     override fun hasOverlappingRendering() = false
 
-    /** A page that is on its way out takes no touch. */
-    override fun onInterceptTouchEvent(event: MotionEvent) =
-        importantForAccessibility == IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS || super.onInterceptTouchEvent(event)
+    /** A page that is on its way out takes no touch. A finger that goes sideways pulls the menu out. */
+    override fun onInterceptTouchEvent(event: MotionEvent) = leaves(this) || pull.starts(event) || super.onInterceptTouchEvent(event)
 
     @SuppressLint("ClickableViewAccessibility")
-    override fun onTouchEvent(event: MotionEvent) =
-        importantForAccessibility != IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS && super.onTouchEvent(event)
+    override fun onTouchEvent(event: MotionEvent) = !leaves(this) && (pull.goes(event) || super.onTouchEvent(event))
 
     companion object {
         const val SIDE = 12
@@ -224,7 +223,7 @@ class Grid(context: Context) : ViewGroup(context) {
 
 /** A small plate of glass with an icon, a name and one more line. */
 @SuppressLint("ViewConstructor")
-class Card(context: Context, val icon: Int, val title: String, private var hold: (() -> Unit)? = null, private var tap: () -> Unit) : LinearLayout(context) {
+class Card(context: Context, val icon: Int, val title: String, private var hold: (() -> Unit)? = null, tint: Int = R.color.accent, private var tap: () -> Unit) : LinearLayout(context) {
     private val rim = Glass.Rim(context)
     private val more = label(context, " ", 13f, R.color.quiet).apply { maxLines = 2; ellipsize = TextUtils.TruncateAt.END }
 
@@ -234,7 +233,7 @@ class Card(context: Context, val icon: Int, val title: String, private var hold:
         background = context.touchable(R.color.card, CORNER)
         minimumHeight = context.dp(64)
         setPadding(context.dp(12), context.dp(8), context.dp(8), context.dp(8))
-        addView(android.widget.ImageView(context).apply { setImageDrawable(context.icon(this@Card.icon)) }, box(context.dp(24), context.dp(24)))
+        addView(android.widget.ImageView(context).apply { setImageDrawable(context.icon(this@Card.icon, tint)) }, box(context.dp(24), context.dp(24)))
         addView(column(context) {
             setPadding(context.dp(10), 0, 0, 0)
             addView(label(context, title, 14f).apply { maxLines = 2; ellipsize = TextUtils.TruncateAt.END })
