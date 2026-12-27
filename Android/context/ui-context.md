@@ -81,4 +81,5 @@ There is no color for success. It is said in words.
 ## Words
 
 - The iPhone app's words: Paste here, Send, Places, App files, Keep both.
+- One pane with nothing open has the [home page](specs/21-home-page.md), two have the list of places. A card on it (`card`) is a plate of glass on the pane and keeps 4.5 to 1 too.
 - Sentence case. An error says what happened and what to do, with no code and no blame.

@@ -38,8 +38,9 @@ class BackgroundTest {
         for (color in colors) {
             val pane = Tone.over(context.color(R.color.pane_clear), tone.ground(color))
             val bar = Tone.over(context.color(R.color.glass), pane)
+            val card = Tone.over(context.color(R.color.card), pane)
             val sheet = Tone.over(context.color(R.color.sheet), tone.behindSheet(color))
-            for (ink in inks) for (ground in listOf(pane, bar, sheet)) {
+            for (ink in inks) for (ground in listOf(pane, bar, card, sheet)) {
                 assertTrue("%08x on %08x over %08x: %.2f".format(ink, ground, color, Tone.contrast(ink, ground)), Tone.contrast(ink, ground) >= 4.5)
             }
         }

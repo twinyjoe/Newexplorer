@@ -22,7 +22,7 @@ import java.util.concurrent.TimeUnit
 
 /** The small pictures in lists, made on two threads and kept while there is room. */
 class Thumbnails(private val context: Context) {
-    private val kept = object : LruCache<String, Bitmap>(24 shl 20) {
+    private val kept = object : LruCache<String, Bitmap>(32 shl 20) {
         override fun sizeOf(key: String, value: Bitmap) = value.byteCount
     }
     private val none = HashSet<String>()
@@ -37,7 +37,7 @@ class Thumbnails(private val context: Context) {
         val entry = item.entry
         val kind = if (entry.isFolder) null else Kind.of(entry.name)
         val possible = when (item.backend) {
-            is LocalBackend, is PhotosBackend -> kind == Kind.IMAGE || kind == Kind.VIDEO
+            is LocalBackend, is Found -> kind == Kind.IMAGE || kind == Kind.VIDEO
             is CompanionBackend -> kind == Kind.IMAGE || kind == Kind.VIDEO || kind == Kind.PDF
             else -> false
         }
@@ -49,35 +49,46 @@ class Thumbnails(private val context: Context) {
         workers.execute {
             // By now the row may show something else.
             if (row.wanted != key) return@execute
-            val made = runCatching { make(item, kind!!)?.let(::tile) }.getOrNull()
+            val side = context.dp(40)
+            val made = runCatching { make(item, kind!!, side)?.let { cut(it, side, side, context.dp(10).toFloat()) } }.getOrNull()
             if (made == null) synchronized(none) { none += key } else kept.put(key, made)
             main { if (made != null && row.wanted == key) row.show(made, fade = true) }
         }
     }
 
-    /** Cut to the square of a row with its corners off, at the size it is drawn, so the list has nothing left to work out. */
-    private fun tile(full: Bitmap): Bitmap {
-        val side = context.dp(40)
-        val out = Bitmap.createBitmap(side, side, Bitmap.Config.ARGB_8888)
-        val part = side.toFloat() / minOf(full.width, full.height)
+    /** The picture of a card of [w] by [h]. [done] also hears whether it was there at once. */
+    fun large(item: Source, w: Int, h: Int, done: (Bitmap, Boolean) -> Unit) {
+        val kind = Kind.of(item.entry.name)
+        if (kind != Kind.IMAGE && kind != Kind.VIDEO) return
+        val key = "$w|$h|${item.backend.identity}|${item.backend.absolute(item.entry.path)}|${item.entry.size}|${item.entry.modified}"
+        kept.get(key)?.let { return done(it, true) }
+        workers.execute {
+            val made = runCatching { make(item, kind, maxOf(w, h))?.let { cut(it, w, h, 0f) } }.getOrNull() ?: return@execute
+            kept.put(key, made)
+            main { done(made, false) }
+        }
+    }
+
+    /** Cut from the middle with its corners off, at the size it is drawn, so the list has nothing left to work out. */
+    private fun cut(full: Bitmap, w: Int, h: Int, corner: Float): Bitmap {
+        val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val part = maxOf(w.toFloat() / full.width, h.toFloat() / full.height)
         val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
         paint.shader = BitmapShader(full, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).apply {
             setLocalMatrix(Matrix().apply {
                 setScale(part, part)
-                postTranslate((side - full.width * part) / 2, (side - full.height * part) / 2)
+                postTranslate((w - full.width * part) / 2, (h - full.height * part) / 2)
             })
         }
-        val corner = context.dp(10).toFloat()
-        Canvas(out).drawRoundRect(0f, 0f, side.toFloat(), side.toFloat(), corner, corner, paint)
+        Canvas(out).drawRoundRect(0f, 0f, w.toFloat(), h.toFloat(), corner, corner, paint)
         out.prepareToDraw()
         return out
     }
 
-    private fun make(item: Source, kind: Kind): Bitmap? {
-        val size = context.dp(40)
+    private fun make(item: Source, kind: Kind, size: Int): Bitmap? {
         val backend: Backend = item.backend
         if (backend is CompanionBackend) return backend.thumbnail(item.entry.path, 128)?.let { BitmapFactory.decodeByteArray(it, 0, it.size) }
-        val file = (backend as? LocalBackend)?.file(item.entry.path) ?: (backend as? PhotosBackend)?.file(item.entry.path) ?: return null
+        val file = (backend as? LocalBackend)?.file(item.entry.path) ?: (backend as? Found)?.file(item.entry.path) ?: return null
         return if (kind == Kind.VIDEO) Pictures.frame(file, size) else Pictures.read(file, size)
     }
 }

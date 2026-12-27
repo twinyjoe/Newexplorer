@@ -238,7 +238,7 @@ class Near(private val context: Context) {
         for (by in intArrayOf(1, -1)) {
             val item = items.getOrNull(index + by) ?: continue
             // Only what is on this phone, and no kind that may be moving.
-            if (item.backend !is LocalBackend && item.backend !is PhotosBackend || Names.extension(item.entry.name) !in STILL || get(item) != null) continue
+            if (item.backend !is LocalBackend && item.backend !is Found || Names.extension(item.entry.name) !in STILL || get(item) != null) continue
             background.execute {
                 runCatching { read(onPhone(context.app, item, Meter())) }.getOrNull()?.let {
                     it.bitmap.prepareToDraw()

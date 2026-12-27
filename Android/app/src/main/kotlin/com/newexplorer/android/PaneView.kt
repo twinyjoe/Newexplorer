@@ -40,6 +40,12 @@ class PaneView(context: Context, val pane: Pane, private val host: Actions) : Bo
     private val searchBar = GlassBar(context, stage, 22)
     private val foot = GlassBar(context, stage)
 
+    /** What the head holds: the address of a folder, or on the home page the way to a search. */
+    private val tools = row(context)
+    private val seek = row(context)
+    private val pill = GlassBar(context, stage, 26)
+    private val homePage = HomePage(context, pane, host)
+
     private val place = TextView(context)
     private val crumbs = LinearLayout(context)
     private val crumbScroll = HorizontalScrollView(context)
@@ -72,6 +78,9 @@ class PaneView(context: Context, val pane: Pane, private val host: Actions) : Bo
 
     init {
         for (page in pages) stage.addView(page.list)
+        homePage.visibility = View.INVISIBLE
+        homePage.room(context.dp(BAR + 2 * GAP), context.dp(PILL + 4 * GAP))
+        stage.addView(homePage)
         stage.addView(note, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT, Gravity.CENTER))
         stage.addView(busy, LayoutParams(context.dp(36), context.dp(36), Gravity.CENTER))
         note.orientation = LinearLayout.VERTICAL
@@ -82,17 +91,73 @@ class PaneView(context: Context, val pane: Pane, private val host: Actions) : Bo
         searchBar()
         head()
         foot()
+        pill()
         fun bar(bar: View, high: Int, top: Int, gravity: Int) = addView(bar, LayoutParams(LayoutParams.MATCH_PARENT, context.dp(high), gravity).apply {
             setMargins(context.dp(GAP), context.dp(top), context.dp(GAP), if (gravity == Gravity.BOTTOM) context.dp(GAP) else 0)
         })
         bar(searchBar, SEARCH, BAR + 2 * GAP, Gravity.TOP)
         bar(head, BAR, GAP, Gravity.TOP)
         bar(foot, BAR, 0, Gravity.BOTTOM)
+        addView(pill, LayoutParams(LayoutParams.WRAP_CONTENT, context.dp(PILL), Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { bottomMargin = context.dp(2 * GAP) })
         pane.view = { how -> show(how) }
         show(null)
     }
 
+    /** Whether this pane is the only one on the screen. Then its list of places is a page of its own. */
+    var alone = false
+        set(value) {
+            if (field == value) return
+            field = value
+            if (!pane.location.isHome) return
+            headShown = null
+            bars(Move.IN)
+            front.fill(back = true)
+        }
+    private val homely get() = alone && pane.location.isHome
+
+    /** On the home page: every file of the phone, ready for the first letter. */
+    private fun searchAll() {
+        host.activate(pane)
+        if (!app.places.allowed) return app.places.askAccess(host.screen)
+        host.library(pane, Library.Group.ALL)
+        search.requestFocus()
+        later(120) { if (search.isFocused) host.screen.showKeyboard(search) }
+    }
+
+    private fun pill() = pill.apply {
+        setPadding(context.dp(6), 0, context.dp(6), 0)
+        visibility = View.GONE
+        addView(iconButton(context, R.drawable.ic_folder_open, "Browse the phone") { host.browse(pane) }, box(context.dp(56), context.dp(44)))
+        addView(iconButton(context, R.drawable.ic_qr, "Scan the code of a PC") { host.connections.scan(pane) }, box(context.dp(56), context.dp(44)))
+    }
+
     private fun head() = head.apply {
+        setPadding(0, 0, 0, 0)
+        addView(FrameLayout(context).apply {
+            addView(tools, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+            addView(seek, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+        }, box(height = LayoutParams.MATCH_PARENT))
+        seek()
+        tools()
+    }
+
+    private fun seek() = seek.apply {
+        setPadding(context.dp(4), 0, context.dp(4), 0)
+        visibility = View.INVISIBLE
+        addView(iconButton(context, R.drawable.ic_menu, "Places for pane ${pane.label}") { host.placesMenu(pane) })
+        addView(TextView(context).apply {
+            text = "Search your files"
+            textSize = 16f
+            setTextColor(context.color(R.color.quiet))
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(context.dp(8), 0, 0, 0)
+            background = context.touchable(corner = 20)
+            setOnClickListener { searchAll() }
+        }, box(0, context.dp(44), 1f))
+        addView(iconButton(context, R.drawable.ic_search, "Search") { searchAll() })
+    }
+
+    private fun tools() = tools.apply {
         setPadding(context.dp(4), 0, context.dp(4), 0)
         place.apply {
             text = pane.label
@@ -186,6 +251,7 @@ class PaneView(context: Context, val pane: Pane, private val host: Actions) : Bo
             keep()
             turning?.finish()
             coming = how
+            host.moved()
         }
         bars(how)
         if (pane.arrived) {
@@ -206,26 +272,30 @@ class PaneView(context: Context, val pane: Pane, private val host: Actions) : Bo
         val old = front
         val new = pages.first { it !== old }
         picking?.finish()
+        val leaves = old.face
         new.fill(back = way == Move.OUT)
         front = new
-        new.list.visibility = View.VISIBLE
-        new.list.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
+        val comes = new.face
+        // Pictures of one home page can't stand for two.
+        if (comes === leaves) return old.clear()
+        comes.visibility = View.VISIBLE
+        comes.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
         // The old list can't be tapped or read any more, however long it still shows.
-        old.list.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+        leaves.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
         val side = (if (way == Move.IN) 1f else -1f) * if (layoutDirection == View.LAYOUT_DIRECTION_RTL) -1f else 1f
-        val seen = old.list.alpha
-        old.list.animate().cancel()
+        val seen = leaves.alpha
+        leaves.animate().cancel()
         turning = Motion.run(Motion.travel, end = {
             turning = null
-            old.list.visibility = View.INVISIBLE
-            old.list.alpha = 1f
-            old.list.translationX = 0f
+            leaves.visibility = View.INVISIBLE
+            leaves.alpha = 1f
+            leaves.translationX = 0f
             old.clear()
         }) { part ->
-            new.list.translationX = side * width * 0.24f * (1 - part)
-            new.list.alpha = (part * 1.5f).coerceIn(0f, 1f)
-            old.list.translationX = -side * width * 0.10f * part
-            old.list.alpha = seen * (1 - part * 2f).coerceIn(0f, 1f)
+            comes.translationX = side * width * 0.24f * (1 - part)
+            comes.alpha = (part * 1.5f).coerceIn(0f, 1f)
+            leaves.translationX = -side * width * 0.10f * part
+            leaves.alpha = seen * (1 - part * 2f).coerceIn(0f, 1f)
         }
     }
 
@@ -237,6 +307,7 @@ class PaneView(context: Context, val pane: Pane, private val host: Actions) : Bo
             val placeIcon = when {
                 at.isHome -> R.drawable.ic_panes
                 at.backend is PhotosBackend -> R.drawable.ic_photos
+                at.backend is Library -> R.drawable.ic_layers
                 at.backend is com.newexplorer.core.ArchiveBackend -> R.drawable.ic_archive
                 at.backend is com.newexplorer.core.LocalBackend -> R.drawable.ic_phone
                 at.backend is com.newexplorer.core.CompanionBackend -> R.drawable.ic_pc
@@ -246,7 +317,10 @@ class PaneView(context: Context, val pane: Pane, private val host: Actions) : Bo
             address(how)
             appear(searchBar, !at.isHome, how != null)
             appear(foot, !at.isHome, how != null)
-            subfolders.visibility = if (at.backend is PhotosBackend) View.GONE else View.VISIBLE
+            appear(pill, homely, how != null)
+            face(homely, how != null)
+            // On the way home the search is still in sight for a moment, so it stays as it is.
+            if (!at.isHome) subfolders.visibility = if (at.backend is Found) View.GONE else View.VISIBLE
         }
         back.on(pane.canGoBack)
         up.on(pane.canGoUp)
@@ -278,10 +352,25 @@ class PaneView(context: Context, val pane: Pane, private val host: Actions) : Bo
         }
     }
 
+    /** Turns the head over to its other side. */
+    private fun face(home: Boolean, move: Boolean) {
+        for ((side, on) in listOf(seek to home, tools to !home)) {
+            side.animate().cancel()
+            if (!move || !Motion.on) {
+                side.alpha = 1f
+                side.visibility = if (on) View.VISIBLE else View.INVISIBLE
+                continue
+            }
+            if (on && side.visibility != View.VISIBLE) side.alpha = 0f
+            side.visibility = View.VISIBLE
+            side.animate().alpha(if (on) 1f else 0f).setDuration(200).withEndAction { if (!on) side.visibility = View.INVISIBLE }
+        }
+    }
+
     /** A bar that a place doesn't need slides out over the nearest edge. */
     private fun appear(bar: View, show: Boolean, move: Boolean) {
         bar.animate().cancel()
-        val away = (if (bar === foot) 1 else -1) * context.dp(BAR).toFloat()
+        val away = (if (bar === foot || bar === pill) 1 else -1) * context.dp(BAR).toFloat()
         if (!move || !Motion.on || (bar.visibility == View.VISIBLE) == show) {
             bar.visibility = if (show) View.VISIBLE else View.GONE
             bar.alpha = 1f
@@ -352,7 +441,7 @@ class PaneView(context: Context, val pane: Pane, private val host: Actions) : Bo
             busy.visibility = View.VISIBLE
             busy.alpha = 0f
             busy.animate().alpha(1f).duration = 150
-            if (!pane.arrived && front.at != null) front.list.animate().alpha(0.25f).duration = 150
+            if (!pane.arrived && front.at != null) front.face.animate().alpha(0.25f).duration = 150
         }
     }
 
@@ -439,6 +528,10 @@ class PaneView(context: Context, val pane: Pane, private val host: Actions) : Bo
         var at: Location? = null
         var items: List<Entry> = emptyList()
         var home: List<Choice> = emptyList()
+
+        /** What shows this page: its list, or the home page. */
+        val face: View get() = if (homey) homePage else list
+        private var homey = false
         private var dates = Dates(context)
         private var moving = false
 
@@ -463,6 +556,18 @@ class PaneView(context: Context, val pane: Pane, private val host: Actions) : Bo
         fun fill(back: Boolean) {
             at = pane.location
             items = pane.rows
+            val was = homey
+            homey = homely
+            if (was && !homey && front === this) homePage.visibility = View.INVISIBLE
+            if (homey) {
+                home = emptyList()
+                list.visibility = View.INVISIBLE
+                homePage.fill()
+                homePage.visibility = View.VISIBLE
+                stage.low = 34
+                notifyDataSetChanged()
+                return
+            }
             home = if (pane.location.isHome) host.home(pane) else emptyList()
             dates = Dates(context)
             pick = if (pane.selecting) 1f else 0f
@@ -486,6 +591,7 @@ class PaneView(context: Context, val pane: Pane, private val host: Actions) : Bo
 
         /** The same folder with other rows, or the same rows with other ticks. */
         fun update() {
+            if (homey) return homePage.fill()
             if (pane.location.isHome) {
                 home = host.home(pane)
                 notifyDataSetChanged()
@@ -540,7 +646,7 @@ class PaneView(context: Context, val pane: Pane, private val host: Actions) : Bo
                 return row
             }
             val entry = items[index]
-            val folder = Paths.parent(entry.path).takeIf { it != at?.path }?.removePrefix(at?.path.orEmpty())?.trim('/')?.takeIf { it.isNotEmpty() }
+            val folder = if (at?.backend is Library) app.library.file(entry.path)?.parentFile?.name else Paths.parent(entry.path).takeIf { it != at?.path }?.removePrefix(at?.path.orEmpty())?.trim('/')?.takeIf { it.isNotEmpty() }
             val detail = RowView.detail(entry, dates, folder)
             row.picking = pick
             row.tick(entry.path in pane.selected, move = false)
@@ -560,6 +666,7 @@ class PaneView(context: Context, val pane: Pane, private val host: Actions) : Bo
         const val GAP = 6
         const val BAR = 48
         const val SEARCH = 44
+        const val PILL = 52
     }
 }
 

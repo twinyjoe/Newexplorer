@@ -39,6 +39,10 @@ open class App : Application() {
     val access by lazy { PcAccess(this) }
     val cable by lazy { UsbCable(this) }
     val thumbnails by lazy { Thumbnails(this) }
+    val library by lazy { Library(this, places) }
+
+    /** What the home page said last, so it says it at once the next time. */
+    var summary: Library.Summary? = null
 
     /** Both panes live here, so turning the phone or a new look keeps their folders. */
     val panes = listOf(Pane("A"), Pane("B"))

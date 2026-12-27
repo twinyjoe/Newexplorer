@@ -351,7 +351,7 @@ class ScreensTest {
         screen.openFiles()
         screen.tap("Show tabs")
         screen.picture("18-tabs")
-        screen.tap("B  NewExplorer")
+        screen.tap("Tab B, Home")
         screen.waitFor("Add a PC or server")
         assertEquals(1, app.active)
     }

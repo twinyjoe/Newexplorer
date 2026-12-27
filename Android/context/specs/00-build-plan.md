@@ -24,3 +24,4 @@ Each unit gives one visible result and needs only the units above it.
 | 18 | RAR 5 | Archives made by current WinRAR | |
 | 19 | [Glass and motion](19-glass-and-motion.md) | A liquid glass look, and smooth folders, lists and pictures | Done, tested on Android 13 in a virtual computer. **Next:** try it on a phone |
 | 20 | [Backgrounds](20-backgrounds.md) | Six more backgrounds and one's own photo behind the glass | Done, tested on Android 13 in a virtual computer |
+| 21 | [Home page](21-home-page.md) | Recents, categories with sizes and places, when one pane fills the screen | Done, tested on Android 13 in a virtual computer |

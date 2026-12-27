@@ -4,11 +4,11 @@ Last change: 27 December 2026.
 
 ## Current phase
 
-Version 0.1.87 has the backgrounds of [unit 20](specs/20-backgrounds.md) on top of the glass look and motion of [unit 19](specs/19-glass-and-motion.md). It ran on Android 13 in a virtual computer, but not on a phone yet. Version 0.1.84 works on the maintainer's phone, which has Android 13, over Wi-Fi and the USB cable. They got 0.1.86 on 27 December 2026 and liked it, but didn't say how it runs.
+Version 0.1.88 has the home page of [unit 21](specs/21-home-page.md) and the backgrounds of [unit 20](specs/20-backgrounds.md) on top of the glass look and motion of [unit 19](specs/19-glass-and-motion.md). It ran on Android 13 in a virtual computer, but not on a phone yet. Version 0.1.84 works on the maintainer's phone, which has Android 13, over Wi-Fi and the USB cable. They got 0.1.86 on 27 December 2026 and liked it, but didn't say how it runs.
 
 ## Current goal
 
-A home page for the view with one pane, from a picture of the maintainer. Then 0.1.87 or later on the real phone: is it smooth, and does the live glass stay on?
+0.1.88 on the real phone: is it smooth, and does the live glass stay on?
 
 ## Completed
 
@@ -20,8 +20,15 @@ A home page for the view with one pane, from a picture of the maintainer. Then 0
 - Unit 10, [the USB cable](specs/10-usb-cable.md). The maintainer used it on 26 December 2026. Its speed and a cable pulled out during a copy weren't tried there.
 - Unit 19, [glass and motion](specs/19-glass-and-motion.md), version 0.1.86.
 - Unit 20, [backgrounds](specs/20-backgrounds.md), version 0.1.87.
+- Unit 21, [home page](specs/21-home-page.md), version 0.1.88.
 
 ### What was run
+
+| Version 0.1.88 | Result |
+| --- | --- |
+| The finished APK on Android 13 (`nosdk/phone`) | Installed over 0.1.87. The home page in light and dark, over Dunes and Ribbons, plain, turned, and without access to files. Recents, their menu and the viewer, categories, search with the keyboard, the menu of places, Browse, back home, two panes and tabs. A file copied from Recents could be pasted in a folder. No crash. |
+| Work for one step of scrolling there, the graphics included | Home page 7.8 s, a folder 7.4 s. Only the ratio means something, because a processor plays the graphics chip there. |
+| `:apk:test`, 66 tests | Passed, without real drawing, 6 skipped for want of Companion. |
 
 | Version 0.1.87 | Result |
 | --- | --- |
@@ -58,7 +65,9 @@ A home page for the view with one pane, from a picture of the maintainer. Then 0
 
 ### What was not run
 
-- Versions 0.1.86 and 0.1.87 on a phone: how smooth it is there, what the glass costs the graphics chip, and whether `Pace` judges it right.
+- Versions 0.1.86 to 0.1.88 on a phone: how smooth it is there, what the glass costs the graphics chip, and whether `Pace` judges it right.
+- The home page on a phone with tens of thousands of files: how long the first count takes there. The page shows without waiting for it.
+- Previews of videos on the home page, a memory card as a place, and a real PC opened from it.
 - `:apk:test` with real drawing, and so its pictures. It needs `nativeruntime-dist-compat`, and Maven Central sent no more of that file to this computer that day. The tests ran in Robolectric's older mode. The pictures came from Android 13 itself.
 - How a file opens and closes over the list. In the virtual computer the first picture of the viewer takes longer than Android waits, so the screen is black in between. A phone has to show whether it is smooth there.
 - Zooming a picture with two taps or two fingers, and video, sound, PDF and 3D in the new viewer.

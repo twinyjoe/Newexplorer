@@ -21,7 +21,7 @@
 - `core/…/Transfer.kt`: the only code that copies, moves or replaces.
 - `core/…/PhoneServer.kt`: answers the requests of a paired PC for this phone's files and photos. `PhoneLink.kt`: the connections that the phone leaves at the PC for them.
 - `app/…/PcAccess.kt`: which PCs may open this phone, and the service that keeps it reachable.
-- `app/…/Pane.kt`: what a pane shows. `PaneView.kt` only draws it.
+- `app/…/Pane.kt`: what a pane shows. `PaneView.kt` only draws it. `HomePage.kt`: what it shows with nothing open when it fills the screen. `Library.kt`: the files of the whole phone by kind, from Android's index.
 - `app/…/Glass.kt`, `Motion.kt`, `Pace.kt`: the look of the glass, the springs, and the watch over both. `Background.kt`, `Backgrounds.kt`, `Tone.kt`: the backgrounds, the list to choose one, and reading on them. `RowView.kt` draws a row, `Leaf.kt` turns the pages of the viewer, `Panes.kt` holds the two panes.
 - `app/…/Actions.kt`: what buttons and menus do. `Connections.kt`: PCs and servers.
 - `app/…/Work.kt`: one long operation at a time, its questions, and the service that keeps Android from ending it.

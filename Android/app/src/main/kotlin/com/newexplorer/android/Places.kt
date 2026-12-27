@@ -16,11 +16,9 @@ import com.newexplorer.core.Backend
 import com.newexplorer.core.Entry
 import com.newexplorer.core.ExplorerError
 import com.newexplorer.core.LocalBackend
-import com.newexplorer.core.Meter
 import com.newexplorer.core.Names
 import com.newexplorer.core.SharedPhotos
 import java.io.File
-import java.io.InputStream
 
 /** The places on this phone, and whether Android lets the app into them. */
 class Places(private val context: Context) {
@@ -77,10 +75,9 @@ class Places(private val context: Context) {
  * The phone's pictures and videos in folders, as in the iPhone app: All, Pictures, Videos, Screenshots, Others, then one for
  * each album. Things can be copied from here. To move or delete one, open the folder it is in.
  */
-class PhotosBackend(private val context: Context) : Backend {
+class PhotosBackend(private val context: Context) : Found() {
     override val title = "Photos"
     override val identity = "photos"
-    override val writable get() = false
 
     private class Item(
         val entry: Entry, val file: File, val album: String, val albumName: String, val video: Boolean,
@@ -139,12 +136,12 @@ class PhotosBackend(private val context: Context) : Backend {
     }
 
     /** The name of a folder of [list], for the address. */
-    fun folderName(path: String): String = groups[path.drop(1)]?.first
+    override fun folderName(path: String): String = groups[path.drop(1)]?.first
         ?: known.values.firstOrNull { "album-${hex(it.album)}" == path.drop(1) }?.albumName ?: "Album"
 
     private fun hex(text: String) = com.newexplorer.core.Bytes.hex(text.toByteArray())
 
-    fun file(path: String): File? = known[path.substringAfterLast('/')]?.file
+    override fun file(path: String): File? = known[path.substringAfterLast('/')]?.file
     fun uri(path: String): Uri? = path.substringAfterLast('/').toLongOrNull()?.let { ContentUris.withAppendedId(files, it) }
 
     /** The same folders for a PC. Its names for them are the iPhone app's. */
@@ -182,20 +179,4 @@ class PhotosBackend(private val context: Context) : Backend {
     }
 
     private fun look() = query().also { items -> known = items.associateBy { it.entry.path.drop(1) } }
-
-    override fun stat(path: String): Entry? {
-        val file = file(path) ?: return null
-        return if (file.isFile) Entry(file.name, path, false, file.length(), file.lastModified()) else null
-    }
-
-    override fun open(path: String, offset: Long): InputStream {
-        val file = file(path) ?: throw ExplorerError("This photo is no longer there.")
-        return file.inputStream().also { if (offset > 0) it.channel.position(offset) }
-    }
-
-    private fun no(): Nothing = throw ExplorerError("Photos can only be copied from here. Open the folder they are in to change them.")
-    override fun write(path: String, input: InputStream, size: Long?, modified: Long?, meter: Meter) = no()
-    override fun makeFolder(path: String) = no()
-    override fun rename(from: String, to: String) = no()
-    override fun delete(path: String, meter: Meter) = no()
 }

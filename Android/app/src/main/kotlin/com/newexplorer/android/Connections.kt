@@ -25,6 +25,12 @@ import com.newexplorer.core.WebDavBackend
 class Connections(private val screen: MainActivity, private val actions: Actions) {
     private val app = screen.app
 
+    /** Straight to the camera. */
+    fun scan(pane: Pane) {
+        actions.activate(pane)
+        screen.startActivityForResult(Intent(screen, ScanActivity::class.java), ScanActivity.REQUEST)
+    }
+
     fun show(pane: Pane) = choices(screen, "Connections", app.servers.all.map { server ->
         Choice(server.kind.icon, server.title, about(server), hold = { menu(pane, server) }) { open(pane, server) }
     } + (if (app.servers.all.isEmpty()) emptyList() else listOf(null)) + adding(pane) + null +

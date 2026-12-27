@@ -28,12 +28,13 @@ import com.newexplorer.core.Transfer
 import java.io.File
 
 /** What the buttons and menus of the main screen do. */
-class Actions(private val screen: MainActivity) {
+class Actions(val screen: MainActivity) {
     private val app = screen.app
     val connections = Connections(screen, this)
     val backgrounds = Backgrounds(screen)
 
     fun activate(pane: Pane) = screen.activate(pane)
+    fun moved() = screen.moved()
     fun hideKeyboard(view: View) = screen.hideKeyboard(view)
 
     private fun other(pane: Pane) = app.panes.first { it !== pane }
@@ -52,6 +53,39 @@ class Actions(private val screen: MainActivity) {
             add(Choice(server.kind.icon, server.title, server.kind.title, hold = { connections.menu(pane, server) }) { connections.open(pane, server) })
         }
         add(Choice(R.drawable.ic_add, "Add a PC or server") { connections.add(pane) })
+    }
+
+    /** The places of the home page. Downloads is among its categories. */
+    fun places(pane: Pane): List<Choice> = home(pane).filter { it.icon != R.drawable.ic_folder && it.title != "Allow access to your files" }
+
+    fun library(pane: Pane, group: Library.Group) {
+        activate(pane)
+        pane.open(Location(app.library, "/${group.name.lowercase()}"))
+    }
+
+    /** From the home page into the folders: the phone's own storage, or without a permission what the app may see. */
+    fun browse(pane: Pane) {
+        activate(pane)
+        pane.open(Location(if (app.places.allowed) app.places.phone else app.places.appFiles))
+    }
+
+    fun downloads(pane: Pane) {
+        activate(pane)
+        val folder = File(app.places.phone.root, "Download")
+        if (folder.isDirectory) pane.open(Location(app.places.phone, "/Download")) else pane.open(Location(app.places.phone))
+    }
+
+    fun openRecent(pane: Pane, files: List<Source>, index: Int) {
+        activate(pane)
+        val item = files[index]
+        if (Kind.of(item.entry.name) == Kind.ARCHIVE) return openArchive(pane, item, null)
+        val shown = files.filter { Kind.of(it.entry.name) != Kind.ARCHIVE }
+        show(Viewing(shown, shown.indexOf(item).coerceAtLeast(0)))
+    }
+
+    fun recentMenu(pane: Pane, item: Source) {
+        activate(pane)
+        menu(pane, item, inPane = false)
     }
 
     fun placesMenu(pane: Pane) {
@@ -91,19 +125,23 @@ class Actions(private val screen: MainActivity) {
     }
 
     fun itemMenu(pane: Pane, entry: Entry) {
-        val backend = pane.location.backend ?: return
-        val item = Source(backend, entry)
+        menu(pane, Source(pane.location.backend ?: return, entry), inPane = true)
+    }
+
+    private fun menu(pane: Pane, item: Source, inPane: Boolean) {
+        val backend = item.backend
+        val entry = item.entry
         val writable = backend.writable
         val kind = if (entry.isFolder) null else Kind.of(entry.name)
         choices(screen, entry.name, listOfNotNull(
             if (entry.isFolder) Choice(R.drawable.ic_panes, "Open in pane ${other(pane).label}") { other(pane).open(Location(backend, entry.path)) }
             else Choice(R.drawable.ic_send, "Open with another app") { openWith(item) },
-            Choice(R.drawable.ic_select, "Select") { pane.toggle(entry) },
+            if (inPane) Choice(R.drawable.ic_select, "Select") { pane.toggle(entry) } else null,
             Choice(R.drawable.ic_copy, "Copy") { shelve(listOf(item), move = false) },
             if (writable) Choice(R.drawable.ic_cut, "Cut") { shelve(listOf(item), move = true) } else null,
             if (writable) Choice(R.drawable.ic_edit, "Rename") { rename(pane, item) } else null,
             if (kind == Kind.ARCHIVE) Choice(R.drawable.ic_archive, "Extract here") { extract(pane, item) } else null,
-            if (backend is PhotosBackend && !entry.isFolder) Choice(R.drawable.ic_folder_open, "Show in its folder") { showInFolder(pane, backend, entry) } else null,
+            if ((backend is Found || !inPane) && !entry.isFolder) Choice(R.drawable.ic_folder_open, "Show in its folder") { showInFolder(pane, item) } else null,
             Choice(R.drawable.ic_archive, "Compress to ZIP") { compress(pane, listOf(item)) },
             if (entry.isFolder) null else Choice(R.drawable.ic_share, "Share") { share(listOf(item)) },
             Choice(R.drawable.ic_text, "Info") { info(item) },
@@ -111,8 +149,9 @@ class Actions(private val screen: MainActivity) {
         ))
     }
 
-    private fun showInFolder(pane: Pane, photos: PhotosBackend, entry: Entry) {
-        val folder = photos.file(entry.path)?.parentFile ?: return
+    private fun showInFolder(pane: Pane, item: Source) {
+        val file = (item.backend as? Found)?.file(item.entry.path) ?: (item.backend as? LocalBackend)?.file(item.entry.path)
+        val folder = file?.parentFile ?: return
         val phone = app.places.phone
         val path = folder.path.removePrefix(phone.root.path)
         if (path == folder.path) pane.open(Location(LocalBackend(folder, folder.name))) else pane.open(Location(phone, path.ifEmpty { "/" }))
@@ -136,7 +175,11 @@ class Actions(private val screen: MainActivity) {
         val backend = pane.location.backend ?: return
         if (Kind.of(entry.name) == Kind.ARCHIVE) return openArchive(pane, Source(backend, entry), null)
         val files = pane.rows.filter { !it.isFolder && Kind.of(it.name) != Kind.ARCHIVE }
-        app.viewing = Viewing(files.map { Source(backend, it) }, files.indexOf(entry).coerceAtLeast(0))
+        show(Viewing(files.map { Source(backend, it) }, files.indexOf(entry).coerceAtLeast(0)))
+    }
+
+    private fun show(what: Viewing) {
+        app.viewing = what
         screen.startActivity(Intent(screen, ViewerActivity::class.java))
         screen.glide(R.anim.file_in, R.anim.list_out)
     }
@@ -579,7 +622,7 @@ fun version(context: android.content.Context): String = context.packageManager.g
 fun onPhone(app: App, item: Source, meter: Meter): File {
     val backend = item.backend
     if (backend is LocalBackend) return backend.file(item.entry.path)
-    if (backend is PhotosBackend) backend.file(item.entry.path)?.let { return it }
+    if (backend is Found) backend.file(item.entry.path)?.let { return it }
     val file = File(app.openedFolder(), Names.portable(item.entry.name))
     try {
         backend.open(item.entry.path).use { input -> file.outputStream().use { Bytes.pump(input, it, meter) } }

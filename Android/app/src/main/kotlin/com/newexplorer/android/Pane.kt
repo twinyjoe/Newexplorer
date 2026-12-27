@@ -15,7 +15,7 @@ data class Location(val backend: Backend?, val path: String = "/") {
     fun title(path: String = this.path): String = when {
         backend == null -> "NewExplorer"
         path == "/" -> backend.title
-        backend is PhotosBackend -> backend.folderName(path)
+        backend is Found -> backend.folderName(path)
         else -> Paths.name(path)
     }
 
@@ -163,8 +163,8 @@ class Pane(val label: String) {
         }
     }
 
-    // Photos keeps its own order: the newest first, and its folders as they come.
-    private fun order() = Order(search.trim().lowercase(), showHidden, sorting, location.backend is PhotosBackend && sorting == Sorting())
+    // Found files keep their own order: the newest first, and their folders as they come.
+    private fun order() = Order(search.trim().lowercase(), showHidden, sorting, location.backend is Found && sorting == Sorting())
     private var ordering: Job? = null
 
     private fun arrange() {

@@ -15,6 +15,9 @@
 
     <!-- What is poured over the blurred ground: a pane, a floating bar with and without live blur, a dialog, the chosen tab. -->
     <color name="pane">#C4FFFFFF</color>
+    <!-- A plate on a pane, and what lies under a name on a picture. -->
+    <color name="card">#73FFFFFF</color>
+    <color name="veil">#C0000000</color>
     <color name="glass">#B3FFFFFF</color>
     <color name="glass_still">#F8F8FBFF</color>
     <color name="sheet">#BFFFFFFF</color>

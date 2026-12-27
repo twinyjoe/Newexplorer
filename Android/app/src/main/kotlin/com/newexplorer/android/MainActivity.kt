@@ -220,6 +220,7 @@ class MainActivity : Activity() {
         val one = app.settings.tabs
         panes.beside = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
         panes.show(!one, app.active, move)
+        views.forEach { it.alone = one }
         val says = if (one) "Show two panes" else "Show tabs"
         if (layoutButton.contentDescription != says) {
             layoutButton.setImageDrawable(icon(if (one) R.drawable.ic_panes else R.drawable.ic_tabs))
@@ -230,13 +231,17 @@ class MainActivity : Activity() {
 
     private fun tabs(move: Boolean = true) {
         if (move) Motion.reveal(tabs, app.settings.tabs) else tabs.visibility = if (app.settings.tabs) View.VISIBLE else View.GONE
-        if (app.settings.tabs) tabs.show(app.panes.map { it.label to it.location.title() }, app.active, move)
+        if (app.settings.tabs) tabs.show(app.panes.map { it.label to if (it.location.isHome) "Home" else it.location.title() }, app.active, move)
     }
 
     fun activate(pane: Pane) {
         app.active = app.panes.indexOf(pane)
-        // Its folder changes with this tap, so the tab gets the new name a moment later.
-        if (app.settings.tabs) main { tabs() }
+        moved()
+    }
+
+    /** A pane went somewhere, also by a way back. Its tab gets the new name a moment later, when the pane is there. */
+    fun moved() {
+        if (app.settings.tabs) main { if (!isDestroyed) tabs() }
     }
 
     private fun workBar() = GlassBar(this).apply {
@@ -375,6 +380,10 @@ class MainActivity : Activity() {
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 2)
         }
+    }
+
+    fun showKeyboard(view: View) {
+        getSystemService(InputMethodManager::class.java).showSoftInput(view, 0)
     }
 
     fun hideKeyboard(view: View) {
